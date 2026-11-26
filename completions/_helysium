@@ -1,0 +1,288 @@
+#compdef helysium
+
+_helysium_drawers() {
+    local -a drawers
+    drawers=(${(f)"$(helysium shell drawers list 2>/dev/null)"})
+    _describe -t drawers 'drawer' drawers
+}
+
+_helysium_scheme_values() {
+    local flag="$1"
+    local label="$2"
+    local -a values
+    values=(${(f)"$(helysium scheme list "$flag" 2>/dev/null)"})
+    _describe -t values "$label" values
+}
+
+_helysium_components() {
+    local manifest="${XDG_STATE_HOME:-$HOME/.local/state}/helysium/dots/manifest.toml"
+    [[ -r "$manifest" ]] || return 0
+    local -a components
+    local line in_comp=0
+    while IFS= read -r line; do
+        if [[ "$line" == '[[components]]'* ]]; then
+            in_comp=1
+        elif [[ "$line" == '['* ]]; then
+            in_comp=0
+        elif (( in_comp )) && [[ "$line" =~ '^[[:space:]]*name[[:space:]]*=[[:space:]]*"([^"]+)"' ]]; then
+            components+=("${match[1]}")
+            in_comp=0
+        fi
+    done < "$manifest"
+    (( ${#components} )) && _describe -t components 'component' components
+}
+
+_helysium_shell() {
+    local context state state_descr line
+    typeset -A opt_args
+
+    _arguments -C \
+        '(-h --help)'{-h,--help}'[Show help]' \
+        '(-d --daemon)'{-d,--daemon}'[Start the shell detached]' \
+        '(-r --restart)'{-r,--restart}'[Kill and restart the shell]' \
+        '(-s --show)'{-s,--show}'[Print all IPC commands]' \
+        '(-l --log)'{-l,--log}'[Print the shell log]' \
+        '--log-rules[Log rules to apply]:rules:' \
+        '1:target:((
+            mpris\:"MPRIS control"
+            drawers\:"Toggle drawers"
+            wallpaper\:"Wallpaper control (for internal use)"
+            notifs\:"Notification control"
+        ))' \
+        '*::arg:->subargs'
+
+    case "$state" in
+        subargs)
+            case "${words[1]}" in
+                mpris)
+                    _arguments -C \
+                        '1:action:((
+                            play\:"Play media"
+                            pause\:"Pause media"
+                            playPause\:"Play/pause media"
+                            next\:"Skip to next song"
+                            previous\:"Go to previous song"
+                            stop\:"Stop media"
+                            list\:"List media players"
+                            getActive\:"Get a property from the active MPRIS player"
+                        ))' \
+                        '*::mpris_arg:->mpris_args'
+                    if [[ "$state" == mpris_args && "${words[1]}" == getActive ]]; then
+                        local -a props=(
+                            'trackTitle:Track title'
+                            'trackArtist:Track artist'
+                            'trackAlbum:Track album'
+                            'position:Track position'
+                            'length:Track length'
+                            'identity:Player identity'
+                        )
+                        _describe -t properties 'property' props
+                    fi
+                    ;;
+                drawers)
+                    _arguments -C \
+                        '1:action:((
+                            list\:"List togglable drawers"
+                            toggle\:"Toggle a drawer"
+                        ))' \
+                        '*::drawer_arg:->drawer_args'
+                    if [[ "$state" == drawer_args && "${words[1]}" == toggle ]]; then
+                        _helysium_drawers
+                    fi
+                    ;;
+                wallpaper)
+                    _arguments -C \
+                        '1:action:((
+                            list\:"List wallpapers"
+                            get\:"Get current wallpaper path"
+                            set\:"Change wallpaper"
+                        ))' \
+                        '*::wp_arg:->wp_args'
+                    if [[ "$state" == wp_args && "${words[1]}" == set ]]; then
+                        _files
+                    fi
+                    ;;
+                notifs)
+                    local -a actions=('clear:Clear popup notifications')
+                    _describe -t actions 'action' actions
+                    ;;
+            esac
+            ;;
+    esac
+}
+
+_helysium_scheme() {
+    local context state state_descr line
+    typeset -A opt_args
+
+    _arguments -C \
+        '(-h --help)'{-h,--help}'[Show help]' \
+        '1:action:((
+            list\:"List available schemes"
+            get\:"Get scheme properties"
+            set\:"Set the current scheme"
+        ))' \
+        '*::arg:->subargs'
+
+    case "$state" in
+        subargs)
+            case "${words[1]}" in
+                list)
+                    _arguments \
+                        '(-h --help)'{-h,--help}'[Show help]' \
+                        '(-n --names)'{-n,--names}'[List scheme names]' \
+                        '(-f --flavours)'{-f,--flavours}'[List scheme flavours]' \
+                        '(-m --modes)'{-m,--modes}'[List scheme modes]' \
+                        '(-v --variants)'{-v,--variants}'[List scheme variants]'
+                    ;;
+                get)
+                    _arguments \
+                        '(-h --help)'{-h,--help}'[Show help]' \
+                        '(-n --name)'{-n,--name}'[Get scheme name]' \
+                        '(-f --flavour)'{-f,--flavour}'[Get scheme flavour]' \
+                        '(-m --mode)'{-m,--mode}'[Get scheme mode]' \
+                        '(-v --variant)'{-v,--variant}'[Get scheme variant]'
+                    ;;
+                set)
+                    _arguments \
+                        '(-h --help)'{-h,--help}'[Show help]' \
+                        '--notify[Send a notification on error]' \
+                        '(-r --random)'{-r,--random}'[Switch to a random scheme]' \
+                        '(-n --name)'{-n,--name}'[Set scheme name]:name:{_helysium_scheme_values -n "scheme name"}' \
+                        '(-f --flavour)'{-f,--flavour}'[Set scheme flavour]:flavour:{_helysium_scheme_values -f "scheme flavour"}' \
+                        '(-m --mode)'{-m,--mode}'[Set scheme mode]:mode:{_helysium_scheme_values -m "scheme mode"}' \
+                        '(-v --variant)'{-v,--variant}'[Set scheme variant]:variant:{_helysium_scheme_values -v "scheme variant"}'
+                    ;;
+            esac
+            ;;
+    esac
+}
+
+_helysium() {
+    local context state state_descr line
+    typeset -A opt_args
+
+    local -a subcommands=(
+        'shell:Start the shell or message it'
+        'toggle:Toggle a special workspace'
+        'scheme:Manage the colour scheme'
+        'screenshot:Take a screenshot'
+        'record:Start a screen recording'
+        'clipboard:Open clipboard history'
+        'emoji:Emoji/glyph utilities'
+        'wallpaper:Manage the wallpaper'
+        'resizer:Window resizer'
+        'install:Install the HelysIum dotfiles'
+        'update:Update the HelysIum dotfiles'
+        'uninstall:Safely uninstall HelysIum components or packages'
+        'doctor:Diagnose the HelysIum environment, dependencies, and configuration'
+    )
+
+    _arguments -C \
+        '(-h --help)'{-h,--help}'[Show help]' \
+        '1:subcommand:->subcommand' \
+        '*::arg:->args'
+
+    case "$state" in
+        subcommand)
+            _describe -t commands 'helysium subcommand' subcommands
+            ;;
+        args)
+            case "${words[1]}" in
+                shell)
+                    _helysium_shell
+                    ;;
+                toggle)
+                    local -a toggles=(
+                        'communication:Toggle communication workspace'
+                        'music:Toggle music workspace'
+                        'specialws:Toggle special workspace'
+                        'sysmon:Toggle system monitor workspace'
+                        'todo:Toggle todo workspace'
+                    )
+                    _arguments \
+                        '(-h --help)'{-h,--help}'[Show help]' \
+                        '1:workspace:{_describe -t toggles "workspace" toggles}'
+                    ;;
+                scheme)
+                    _helysium_scheme
+                    ;;
+                screenshot)
+                    _arguments \
+                        '(-h --help)'{-h,--help}'[Show help]' \
+                        '(-r --region)'{-r,--region}'[Capture region]' \
+                        '(-f --freeze)'{-f,--freeze}'[Freeze while selecting region]'
+                    ;;
+                record)
+                    _arguments \
+                        '(-h --help)'{-h,--help}'[Show help]' \
+                        '(-r --region)'{-r,--region}'[Capture region]' \
+                        '(-s --sound)'{-s,--sound}'[Capture sound]' \
+                        '(-c --clipboard)'{-c,--clipboard}'[Copy recording path to clipboard]'
+                    ;;
+                clipboard)
+                    _arguments \
+                        '(-h --help)'{-h,--help}'[Show help]' \
+                        '(-d --delete)'{-d,--delete}'[Delete from clipboard history]'
+                    ;;
+                wallpaper)
+                    _arguments \
+                        '(-h --help)'{-h,--help}'[Show help]' \
+                        '(-p --print)'{-p,--print}'[Print the scheme for a wallpaper]:file:_files' \
+                        '(-r --random)'{-r,--random}'[Switch to a random wallpaper]:directory:_files -/' \
+                        '(-f --file)'{-f,--file}'[The file to switch to]:file:_files' \
+                        '(-n --no-filter)'{-n,--no-filter}'[Do not filter by size]' \
+                        '(-t --threshold)'{-t,--threshold}'[The threshold to filter by]:threshold:' \
+                        '(-N --no-smart)'{-N,--no-smart}'[Disable smart mode switching]'
+                    ;;
+                emoji)
+                    _arguments \
+                        '(-h --help)'{-h,--help}'[Show help]' \
+                        '(-p --picker)'{-p,--picker}'[Open emoji/glyph picker]' \
+                        '(-f --fetch)'{-f,--fetch}'[Fetch emoji/glyph data from remote]'
+                    ;;
+                resizer)
+                    _arguments \
+                        '(-h --help)'{-h,--help}'[Show help]' \
+                        '(-d --daemon)'{-d,--daemon}'[Start in daemon mode]' \
+                        '1:mode:((pip\:"Quick pip mode" active\:"Select the active window"))'
+                    ;;
+                install)
+                    _arguments \
+                        '(-h --help)'{-h,--help}'[Show help]' \
+                        '--aur-helper[The AUR helper to use]:helper:(yay paru)' \
+                        '--enable-components[List of components to enable]:components:' \
+                        '--disable-components[List of components to disable]:components:' \
+                        '(--no-packages)--packages[Install system/AUR packages]' \
+                        '(--packages)--no-packages[Skip package installation]' \
+                        '--no-hooks[Skip post-install hooks]' \
+                        '--noconfirm[Use defaults for non-privileged prompts]'
+                    ;;
+                update)
+                    _arguments \
+                        '(-h --help)'{-h,--help}'[Show help]' \
+                        '--aur-helper[The AUR helper to use]:helper:(yay paru)' \
+                        '(--no-packages)--packages[Sync system/AUR packages]' \
+                        '(--packages)--no-packages[Skip package synchronization]' \
+                        '--no-hooks[Skip post-update hooks]' \
+                        '--noconfirm[Use defaults for non-privileged prompts]'
+                    ;;
+                uninstall)
+                    _arguments \
+                        '(-h --help)'{-h,--help}'[Show help]' \
+                        '(--all)*--component[Component to uninstall]:component:_helysium_components' \
+                        '(--component)--all[Uninstall all HelysIum-tracked non-shared packages]' \
+                        '--dry-run[Preview packages that would be removed without making changes]' \
+                        '--aur-helper[The AUR helper to use]:helper:(yay paru)' \
+                        '--noconfirm[Do not prompt interactively]'
+                    ;;
+                doctor)
+                    _arguments \
+                        '(-h --help)'{-h,--help}'[Show help]'
+                    ;;
+            esac
+            ;;
+    esac
+}
+
+_helysium "$@"

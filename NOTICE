@@ -1,0 +1,29 @@
+HelysIum-cli
+============
+
+License
+-------
+This repository is distributed under the GNU General Public License v3.0,
+as provided in the root LICENSE file.
+
+Modification Notice (GPL-3.0 §5(a))
+-----------------------------------
+This repository is a modified version of caelestia-dots/cli
+(https://github.com/caelestia-dots/cli), based on verified upstream commit
+186c7b02a304f7509dccdb375612ecdb81818d32.
+
+Modifications by the HelysIum project (Icael-dev) were carried out in
+November 2026. HelysIum does not claim exclusive copyright over inherited
+upstream or third-party components; all original copyright notices,
+attributions, and license terms must be preserved.
+
+Third-Party Components and Dependencies
+---------------------------------------
+No separate bundled third-party license notice file was identified inside
+the source tree of this repository at the time of this notice (this
+observation does not guarantee exhaustiveness). External runtime and build
+dependencies (including pillow and materialyoucolor) remain subject to
+their respective licenses.
+
+All copyright notices and license texts of any third-party components must
+be retained intact upon redistribution.

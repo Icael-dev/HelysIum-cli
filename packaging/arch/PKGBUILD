@@ -1,0 +1,102 @@
+# Maintainer: HelysIum (Icael-dev)
+# Local source Arch Linux PKGBUILD for HelysIum-cli (bootstrap step 1).
+# Builds directly from the local HelysIum-cli repository checkout without
+# requiring a published AUR package or remote tarball.
+
+pkgname=helysium-cli
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Command-line interface for the HelysIum desktop environment'
+arch=('any')
+url='https://github.com/Icael-dev/HelysIum-cli'
+license=('GPL3')
+depends=(
+    'python>=3.13'
+    'python-pillow'
+    'python-materialyoucolor'
+)
+makedepends=(
+    'git'
+    'python-build'
+    'python-hatch-vcs'
+    'python-hatchling'
+    'python-installer'
+    'python-wheel'
+)
+optdepends=(
+    'helysium-shell: HelysIum Quickshell desktop shell'
+    'quickshell-git: Quickshell runtime used for IPC commands'
+    'paru: default AUR helper for dotfiles package installation'
+    'yay: alternative AUR helper for dotfiles package installation'
+    'wl-clipboard: clipboard integration'
+    'cliphist: clipboard history integration'
+    'grim: screenshot capture'
+    'slurp: region selection'
+    'swappy: screenshot annotation'
+    'fuzzel: picker menus'
+    'libnotify: desktop notifications'
+    'gpu-screen-recorder: screen recording'
+    'ffmpeg: media processing for wallpapers and recordings'
+    'dart-sass: SCSS compilation for theme generation'
+    'dconf: GTK/GNOME settings integration'
+    'xdg-utils: XDG open helpers'
+    'psmisc: killall support'
+)
+provides=('helysium-cli')
+conflicts=('helysium-cli-git')
+
+_resolve_src() {
+    local src="${HELYSIUM_CLI_SRC:-${startdir}/../..}"
+    if [[ ! -f "${src}/pyproject.toml" || ! -d "${src}/src" || ! -f "${src}/LICENSE" ]]; then
+        error "HelysIum-cli source directory incomplete or not found at: ${src} (set HELYSIUM_CLI_SRC to override)"
+        return 1
+    fi
+    realpath "${src}"
+}
+
+_stage_sources() {
+    local src="$1"
+    local dest="$2"
+
+    rm -rf "${dest}"
+    mkdir -p "${dest}"
+
+    # Explicit copy of required build/package inputs only.
+    # Never copies packaging/arch/{src,pkg} (prevents recursive copy into $srcdir).
+    cp -a "${src}/pyproject.toml" "${dest}/pyproject.toml"
+    cp -a "${src}/src" "${dest}/src"
+    cp -a "${src}/LICENSE" "${dest}/LICENSE"
+
+    local item
+    for item in completions README.md NOTICE .git; do
+        if [[ -e "${src}/${item}" ]]; then
+            cp -a "${src}/${item}" "${dest}/${item}"
+        fi
+    done
+
+    find "${dest}/src" -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true
+}
+
+build() {
+    local _src _stage
+    _src="$(_resolve_src)"
+    _stage="${srcdir}/helysium-cli-src"
+    _stage_sources "${_src}" "${_stage}"
+
+    cd "${_stage}"
+    SETUPTOOLS_SCM_PRETEND_VERSION="${pkgver}" python -m build --wheel --no-isolation
+}
+
+package() {
+    cd "${srcdir}/helysium-cli-src"
+    python -m installer --destdir="${pkgdir}" dist/*.whl
+
+    if [[ -f completions/_helysium ]]; then
+        install -Dm644 completions/_helysium "${pkgdir}/usr/share/zsh/site-functions/_helysium"
+    fi
+
+    install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+    if [[ -f NOTICE ]]; then
+        install -Dm644 NOTICE "${pkgdir}/usr/share/licenses/${pkgname}/NOTICE"
+    fi
+}
