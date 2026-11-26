@@ -253,8 +253,7 @@ _helysium() {
                         '--aur-helper[The AUR helper to use]:helper:(yay paru)' \
                         '--enable-components[List of components to enable]:components:' \
                         '--disable-components[List of components to disable]:components:' \
-                        '(--no-packages)--packages[Install system/AUR packages]' \
-                        '(--packages)--no-packages[Skip package installation]' \
+                        '--no-packages[Skip package installation]' \
                         '--no-hooks[Skip post-install hooks]' \
                         '--noconfirm[Use defaults for non-privileged prompts]'
                     ;;

@@ -29,7 +29,7 @@ The main control script for the HelysIum dotfiles.
 (not yet published on the AUR). Clone the repository and build/install locally with `makepkg -si`:
 
 ```sh
-git clone -b develop https://github.com/Icael-dev/HelysIum-cli.git
+git clone https://github.com/Icael-dev/HelysIum-cli.git
 cd HelysIum-cli/packaging/arch
 makepkg -si
 ```
@@ -55,7 +55,7 @@ completions, copy the `completions/_helysium` file to
 `/usr/share/zsh/site-functions/_helysium`.
 
 ```sh
-git clone -b develop https://github.com/Icael-dev/HelysIum-cli.git
+git clone https://github.com/Icael-dev/HelysIum-cli.git
 cd HelysIum-cli
 SETUPTOOLS_SCM_PRETEND_VERSION=0.1.0 python -m build --wheel --no-isolation
 sudo python -m installer dist/*.whl
