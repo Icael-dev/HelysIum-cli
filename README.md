@@ -43,7 +43,26 @@ paru -S helysium-cli
 
 Your AUR helper will resolve both official dependencies (`python-pillow`, build tools) and the required AUR runtime dependency (`python-materialyoucolor`).
 
-### Arch Linux (from GitHub)
+### Arch Linux (from GitHub — recommended automated script)
+
+Clone the repository and run `./install.sh`:
+
+```sh
+git clone https://github.com/Icael-dev/HelysIum-cli.git
+cd HelysIum-cli
+./install.sh
+```
+
+What `./install.sh` does:
+1. Checks Arch Linux compatibility, non-root execution, and official prerequisites (`git`, `base-devel`, `pacman`, `sudo`), asking for confirmation before installing missing prerequisites via `pacman`.
+2. Detects `yay` or `paru`. If both are installed, it asks which one to use. If neither is installed, it asks you to choose `yay` or `paru` and requests explicit confirmation before cloning and building it from the official AUR with `makepkg -si`.
+3. Builds and installs `packaging/arch/PKGBUILD` via `<helper> -Bi .`, letting `yay` or `paru` resolve both official dependencies (`python-pillow`, Python build tools) and AUR dependencies (`python-materialyoucolor`) automatically.
+
+> [!NOTE]
+> `makepkg -si` alone **cannot** resolve AUR dependencies such as `python-materialyoucolor`.
+> If you prefer not to use `./install.sh`, follow the manual procedure below.
+
+### Arch Linux (from GitHub — manual `makepkg -si`)
 
 1. Install build prerequisites (`base-devel`, Python packaging tools) and official runtime dependencies via `pacman`:
 
@@ -51,7 +70,7 @@ Your AUR helper will resolve both official dependencies (`python-pillow`, build 
 sudo pacman -S --needed base-devel git python-build python-installer python-hatchling python-hatch-vcs python-wheel python-pillow
 ```
 
-2. Install the required AUR dependency `python-materialyoucolor`:
+2. Install the required AUR dependency `python-materialyoucolor` (since `makepkg -si` alone does not resolve AUR dependencies):
 
 - If you have `yay` or `paru`:
 
@@ -76,6 +95,11 @@ git clone https://github.com/Icael-dev/HelysIum-cli.git
 cd HelysIum-cli/packaging/arch
 makepkg -si
 ```
+
+**Limits and troubleshooting:**
+- Never run `./install.sh` or `makepkg` as `root`.
+- Building `yay` or `paru` from AUR requires network access and `sudo` privileges for `pacman`.
+- If an AUR dependency fails to download or build, inspect the error output and retry once upstream AUR availability is restored.
 
 ### Manual wheel installation (without PKGBUILD)
 
