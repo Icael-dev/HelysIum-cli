@@ -25,6 +25,46 @@ PACKAGE_HINTS: dict[str, str] = {
 }
 
 
+AUR_PACKAGES: frozenset[str] = frozenset(
+    {
+        "papirus-folders",
+        "python-materialyoucolor",
+        "quickshell-git",
+    }
+)
+
+
+def detect_aur_helper() -> str | None:
+    """Detect an installed AUR helper without installing anything or requiring root.
+
+    Checks `yay` first, then `paru`. Returns None if neither is available.
+    """
+    for helper in ("yay", "paru"):
+        if shutil.which(helper) is not None:
+            return helper
+    return None
+
+
+def package_source(package: str) -> str:
+    """Return 'AUR' for AUR packages, otherwise 'official Arch repos'."""
+    return "AUR" if package in AUR_PACKAGES else "official Arch repos"
+
+
+def package_install_hint(package: str, *, aur_helper: str | None = None) -> str:
+    """Return a clear, actionable install suggestion distinguishing official repos vs AUR."""
+    if package not in AUR_PACKAGES:
+        return f"official Arch package '{package}' (install with 'sudo pacman -S {package}')"
+
+    helper = aur_helper if aur_helper is not None else detect_aur_helper()
+    if helper:
+        return f"AUR package '{package}' (detected AUR helper '{helper}': run '{helper} -S {package}')"
+    return (
+        f"AUR package '{package}' (no AUR helper detected; install manually via "
+        f"'git clone https://aur.archlinux.org/{package}.git && cd {package} && makepkg -si', "
+        "or install yay/paru first)"
+    )
+
+
 def warn_stderr(msg: str, prefix: bool = True) -> None:
     """Print a formatted warning message to stderr without polluting stdout."""
     print(format_msg(WARNING_COLOUR, prefix, f"Warning: {msg}"), file=sys.stderr)

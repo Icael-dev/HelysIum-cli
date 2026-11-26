@@ -23,10 +23,53 @@ The main control script for the HelysIum dotfiles.
 
 ## Installation
 
-### Arch Linux
+> [!NOTE]
+> `helysium-cli` does **not** automatically install or bootstrap an AUR helper (`yay` or `paru`).
+> Choose and install your preferred AUR helper yourself if you want helper-assisted AUR installs.
 
-`helysium-cli` is packaged via the local Arch Linux [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD)
-(not yet published on the AUR). Clone the repository and build/install locally with `makepkg -si`:
+### Arch Linux (from AUR)
+
+Once published on the AUR, if you already have an AUR helper installed:
+
+```sh
+yay -S helysium-cli
+```
+
+Or with `paru`:
+
+```sh
+paru -S helysium-cli
+```
+
+Your AUR helper will resolve both official dependencies (`python-pillow`, build tools) and the required AUR runtime dependency (`python-materialyoucolor`).
+
+### Arch Linux (from GitHub)
+
+1. Install build prerequisites (`base-devel`, Python packaging tools) and official runtime dependencies via `pacman`:
+
+```sh
+sudo pacman -S --needed base-devel git python-build python-installer python-hatchling python-hatch-vcs python-wheel python-pillow
+```
+
+2. Install the required AUR dependency `python-materialyoucolor`:
+
+- If you have `yay` or `paru`:
+
+```sh
+yay -S python-materialyoucolor
+# or: paru -S python-materialyoucolor
+```
+
+- If you do **not** have an AUR helper installed, build and install it manually with `makepkg`:
+
+```sh
+git clone https://aur.archlinux.org/python-materialyoucolor.git
+cd python-materialyoucolor
+makepkg -si
+cd ..
+```
+
+3. Clone `HelysIum-cli` from GitHub, build the package, and install it with `makepkg`:
 
 ```sh
 git clone https://github.com/Icael-dev/HelysIum-cli.git
@@ -34,25 +77,9 @@ cd HelysIum-cli/packaging/arch
 makepkg -si
 ```
 
-### Manual installation
+### Manual wheel installation (without PKGBUILD)
 
-Install all [dependencies](#dependencies), then install
-[`python-build`](https://github.com/pypa/build),
-[`python-installer`](https://github.com/pypa/installer),
-[`python-hatchling`](https://hatch.pypa.io/latest/config/build/),
-[`python-hatch-vcs`](https://github.com/ofek/hatch-vcs) and
-`python-wheel`.
-
-e.g. via an AUR helper (`yay`):
-
-```sh
-yay -S python-pillow python-materialyoucolor libnotify swappy grim dart-sass wl-clipboard slurp gpu-screen-recorder ffmpeg glib2 dconf psmisc cliphist fuzzel python-build python-installer python-hatchling python-hatch-vcs python-wheel
-```
-
-Now, clone the repo, `cd` into it, build the wheel (setting `SETUPTOOLS_SCM_PRETEND_VERSION` if no `v*` Git tag is present)
-and install it via `python -m installer dist/*.whl`. Then, to install the `zsh`
-completions, copy the `completions/_helysium` file to
-`/usr/share/zsh/site-functions/_helysium`.
+After installing the prerequisites above (plus any optional [external dependencies](#dependencies) you need):
 
 ```sh
 git clone https://github.com/Icael-dev/HelysIum-cli.git

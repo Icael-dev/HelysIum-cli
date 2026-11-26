@@ -10,8 +10,8 @@ from pathlib import Path
 
 from helysium.subcommands.emoji import get_user_emojis_path
 from helysium.utils import hypr
+from helysium.utils.deps import detect_aur_helper, package_install_hint, package_source
 from helysium.utils.dots.manifest import Manifest, ManifestError
-from helysium.utils.dots.packages import AUR_HELPERS
 from helysium.utils.io import info
 from helysium.utils.paths import (
     c_config_dir,
@@ -167,6 +167,7 @@ class Command:
                 )
             )
 
+        aur_helper = detect_aur_helper()
         for mod_name, label, arch_pkg in (
             ("PIL", "Pillow (PIL)", "python-pillow"),
             ("materialyoucolor", "materialyoucolor", "python-materialyoucolor"),
@@ -179,8 +180,8 @@ class Command:
                         "Required dependencies",
                         label,
                         STATUS_ERROR,
-                        f"Python module '{mod_name}' not found",
-                        f"Install Arch package '{arch_pkg}'.",
+                        f"Python module '{mod_name}' not found (source: {package_source(arch_pkg)})",
+                        f"Install {package_install_hint(arch_pkg, aur_helper=aur_helper)}.",
                     )
                 )
 
@@ -211,6 +212,7 @@ class Command:
             ("papirus-folders", "papirus-folders", "Papirus folder colour sync"),
         ]
 
+        aur_helper = detect_aur_helper()
         for binary, pkg, feature in optional_bins:
             if shutil.which(binary):
                 checks.append(CheckResult("Optional dependencies", binary, STATUS_OK, f"available ({feature})"))
@@ -220,16 +222,15 @@ class Command:
                         "Optional dependencies",
                         binary,
                         STATUS_WARNING,
-                        f"not found in PATH ({feature})",
-                        f"Install Arch package '{pkg}' if you use {feature}.",
+                        f"not found in PATH ({feature}; source: {package_source(pkg)})",
+                        f"If you use {feature}, install {package_install_hint(pkg, aur_helper=aur_helper)}.",
                     )
                 )
 
         if shutil.which("pacman"):
-            found_helpers = [h for h in AUR_HELPERS if shutil.which(h)]
-            if found_helpers:
+            if aur_helper:
                 checks.append(
-                    CheckResult("Optional dependencies", "AUR helper", STATUS_OK, ", ".join(found_helpers))
+                    CheckResult("Optional dependencies", "AUR helper", STATUS_OK, f"detected '{aur_helper}'")
                 )
             else:
                 checks.append(
@@ -237,8 +238,9 @@ class Command:
                         "Optional dependencies",
                         "AUR helper",
                         STATUS_WARNING,
-                        "neither paru nor yay found in PATH",
-                        "Install 'paru' or 'yay' if you plan to install AUR packages via HelysIum.",
+                        "no AUR helper (yay or paru) detected in PATH",
+                        "Install 'yay' or 'paru' manually if you want helper-assisted AUR installs "
+                        "(HelysIum does not auto-install an AUR helper).",
                     )
                 )
         else:

@@ -1,7 +1,9 @@
 # Maintainer: HelysIum (Icael-dev)
-# Local source Arch Linux PKGBUILD for HelysIum-cli (bootstrap step 1).
-# Builds directly from the local HelysIum-cli repository checkout without
-# requiring a published AUR package or remote tarball.
+# Arch Linux PKGBUILD for HelysIum-cli.
+# Builds from the local repository checkout (GitHub clone workflow).
+# For future AUR release publication with a tagged tarball, set:
+#   source=("${pkgname}-${pkgver}.tar.gz::https://github.com/Icael-dev/HelysIum-cli/archive/refs/tags/v${pkgver}.tar.gz")
+#   sha256sums=('<release-tarball-sha256>')
 
 pkgname=helysium-cli
 pkgver=0.1.0
@@ -9,7 +11,7 @@ pkgrel=1
 pkgdesc='Command-line interface for the HelysIum desktop environment'
 arch=('any')
 url='https://github.com/Icael-dev/HelysIum-cli'
-license=('GPL3')
+license=('GPL-3.0-only')
 depends=(
     'python>=3.13'
     'python-pillow'
