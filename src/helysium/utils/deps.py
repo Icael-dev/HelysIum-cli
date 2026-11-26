@@ -7,6 +7,8 @@ from helysium.utils.io import WARNING_COLOUR, fatal, format_msg
 PACKAGE_HINTS: dict[str, str] = {
     "cliphist": "cliphist",
     "dconf": "dconf",
+    "ffmpeg": "ffmpeg",
+    "ffprobe": "ffmpeg",
     "fuzzel": "fuzzel",
     "gdbus": "glib2",
     "gpu-screen-recorder": "gpu-screen-recorder",

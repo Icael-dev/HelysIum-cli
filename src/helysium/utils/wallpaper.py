@@ -11,6 +11,7 @@ from materialyoucolor.utils.color_utils import argb_from_rgb
 from PIL import Image
 
 from helysium.utils.colourfulness import get_variant
+from helysium.utils.deps import fail_command, require_binary
 from helysium.utils.hypr import message
 from helysium.utils.material import get_colours_for_image
 from helysium.utils.paths import (
@@ -42,22 +43,26 @@ def is_valid_wallpaper(path: Path) -> bool:
 
 def get_size(wall: Path) -> tuple[int, int]:
     if is_video(wall):
-        out = subprocess.check_output(
-            [
-                "ffprobe",
-                "-v",
-                "error",
-                "-select_streams",
-                "v:0",
-                "-show_entries",
-                "stream=width,height:stream_side_data=rotation",
-                "-of",
-                "default=nw=1:nk=1",
-                wall,
-            ],
-            text=True,
-            stderr=subprocess.DEVNULL,
-        )
+        require_binary("ffprobe", purpose="read video wallpaper dimensions")
+        try:
+            out = subprocess.check_output(
+                [
+                    "ffprobe",
+                    "-v",
+                    "error",
+                    "-select_streams",
+                    "v:0",
+                    "-show_entries",
+                    "stream=width,height:stream_side_data=rotation",
+                    "-of",
+                    "default=nw=1:nk=1",
+                    wall,
+                ],
+                text=True,
+                stderr=subprocess.DEVNULL,
+            )
+        except subprocess.CalledProcessError as exc:
+            fail_command(f"ffprobe failed to inspect video wallpaper (exit code {exc.returncode})")
         width, height, *rotation = map(int, out.split())
         if rotation and rotation[0] % 180 != 0:
             return height, width
@@ -179,11 +184,15 @@ def extract_first_frame(wall: Path) -> Path:
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     if is_video(wall):
-        subprocess.run(
-            ["ffmpeg", "-y", "-loglevel", "error", "-i", wall, "-frames:v", "1", output_path],
-            check=True,
-            stdin=subprocess.DEVNULL,
-        )
+        require_binary("ffmpeg", purpose="extract a frame from video wallpaper")
+        try:
+            subprocess.run(
+                ["ffmpeg", "-y", "-loglevel", "error", "-i", wall, "-frames:v", "1", output_path],
+                check=True,
+                stdin=subprocess.DEVNULL,
+            )
+        except subprocess.CalledProcessError as exc:
+            fail_command(f"ffmpeg failed to extract video wallpaper frame (exit code {exc.returncode})")
         return output_path
 
     with Image.open(wall) as img:

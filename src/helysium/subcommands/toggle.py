@@ -61,10 +61,10 @@ class Command:
 
         self.cfg = {
             "communication": {
-                "discord": {
+                "equibop": {
                     "enable": True,
-                    "match": [{"class": "discord"}],
-                    "command": ["discord"],
+                    "match": [{"class": "equibop"}, {"class": "discord"}],
+                    "command": ["equibop"] if shutil.which("equibop") or not shutil.which("discord") else ["discord"],
                     "move": True,
                 },
                 "whatsapp": {
