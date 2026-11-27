@@ -6,7 +6,7 @@
 #   sha256sums=('<release-tarball-sha256>')
 
 pkgname=helysium-cli
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc='Command-line interface for the HelysIum desktop environment'
 arch=('any')
@@ -20,7 +20,6 @@ depends=(
 makedepends=(
     'git'
     'python-build'
-    'python-hatch-vcs'
     'python-hatchling'
     'python-installer'
     'python-wheel'
@@ -80,13 +79,19 @@ _stage_sources() {
 }
 
 build() {
-    local _src _stage
+    local _src _stage _pyver
     _src="$(_resolve_src)"
     _stage="${srcdir}/helysium-cli-src"
     _stage_sources "${_src}" "${_stage}"
 
     cd "${_stage}"
-    SETUPTOOLS_SCM_PRETEND_VERSION="${pkgver}" python -m build --wheel --no-isolation
+    _pyver="$(python -c 'import pathlib, re; m = re.search(r"^__version__\s*=\s*\"([^\"]+)\"", pathlib.Path("src/helysium/_version.py").read_text(encoding="utf-8"), re.M); assert m; print(m.group(1))')"
+    if [[ "${_pyver}" != "${pkgver}" ]]; then
+        error "Version mismatch: PKGBUILD pkgver=${pkgver} != src/helysium/_version.py (${_pyver})"
+        return 1
+    fi
+
+    python -m build --wheel --no-isolation
 }
 
 package() {

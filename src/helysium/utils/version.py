@@ -1,8 +1,10 @@
+import importlib.metadata
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+from helysium._version import __version__ as _SOURCE_VERSION
 from helysium.utils.dots.packages import ArchInstaller
 from helysium.utils.dots.source import DotsSource, SourceError
 from helysium.utils.dots.state import DotsState
@@ -156,7 +158,18 @@ def _print_quickshell_version() -> None:
     print(f"{INDENT}{qs_ver}")
 
 
+def get_cli_version() -> str:
+    """Return the installed helysium package version, falling back to source _version.py."""
+    try:
+        return importlib.metadata.version("helysium")
+    except importlib.metadata.PackageNotFoundError:
+        return _SOURCE_VERSION
+
+
 def print_version() -> None:
+    _header("HelysIum-cli:", get_cli_version())
+
+    print()
     print_packages()
 
     print()

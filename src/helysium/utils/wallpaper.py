@@ -8,7 +8,7 @@ from typing import cast
 
 from materialyoucolor.hct import Hct
 from materialyoucolor.utils.color_utils import argb_from_rgb
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 from helysium.utils.colourfulness import get_variant
 from helysium.utils.deps import fail_command, require_binary
@@ -107,11 +107,14 @@ def get_thumb(wall: Path, cache: Path) -> Path:
     thumb = cache / "thumbnail.jpg"
 
     if not thumb.exists():
-        with Image.open(wall) as img:
-            img = img.convert("RGB")
-            img.thumbnail((128, 128), Image.Resampling.NEAREST)
-            thumb.parent.mkdir(parents=True, exist_ok=True)
-            img.save(thumb, "JPEG")
+        try:
+            with Image.open(wall) as img:
+                img = img.convert("RGB")
+                img.thumbnail((128, 128), Image.Resampling.NEAREST)
+                thumb.parent.mkdir(parents=True, exist_ok=True)
+                img.save(thumb, "JPEG")
+        except (UnidentifiedImageError, OSError) as exc:
+            raise ValueError(f'"{wall}" is not a valid image: {exc}') from exc
 
     return thumb
 
@@ -145,6 +148,8 @@ def get_smart_opts(wall: Path, cache: Path) -> dict:
 
 def get_colours_for_wall(wall: Path | str, no_smart: bool) -> None:
     wall = Path(wall)
+    if not is_valid_wallpaper(wall):
+        raise ValueError(f'"{wall}" is not a valid image or video')
     scheme = get_scheme()
     cache = wallpapers_cache_dir / compute_hash(wall)
 
@@ -195,14 +200,17 @@ def extract_first_frame(wall: Path) -> Path:
             fail_command(f"ffmpeg failed to extract video wallpaper frame (exit code {exc.returncode})")
         return output_path
 
-    with Image.open(wall) as img:
-        try:
-            img.seek(0)
-        except EOFError:
-            pass
+    try:
+        with Image.open(wall) as img:
+            try:
+                img.seek(0)
+            except EOFError:
+                pass
 
-        img = img.convert("RGB")
-        img.save(output_path, "PNG")
+            img = img.convert("RGB")
+            img.save(output_path, "PNG")
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ValueError(f'"{wall}" is not a valid image: {exc}') from exc
 
     return output_path
 

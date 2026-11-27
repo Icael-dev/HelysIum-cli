@@ -1,7 +1,10 @@
+from helysium._version import __version__
 from helysium.parser import parse_args
 from helysium.utils.hypr import HyprlandIPCError
 from helysium.utils.io import fatal, log
 from helysium.utils.version import print_version
+
+__all__ = ["__version__", "main"]
 
 
 def main() -> None:

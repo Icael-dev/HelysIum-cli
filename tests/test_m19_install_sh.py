@@ -252,7 +252,7 @@ exit {paru_rc}
             self.assertIn("makepkg --printsrcinfo", calls)
             self.assertIn("yay -S --needed --asdeps python-materialyoucolor python-build", calls)
             self.assertNotIn("yay -Bi", calls)
-            self.assertIn("makepkg -si", calls)
+            self.assertIn("makepkg -Cfsi", calls)
             self.assertFalse((pkg_dir / ".SRCINFO").exists())
             self.assertEqual(list(tmp_path.glob("helysium-srcinfo.*")), [])
 
@@ -265,7 +265,7 @@ exit {paru_rc}
             self.assertEqual(r.returncode, 0, r.stderr)
             calls = log_file.read_text(encoding="utf-8")
             self.assertIn("paru -S --needed --asdeps python-materialyoucolor python-build", calls)
-            self.assertIn("makepkg -si", calls)
+            self.assertIn("makepkg -Cfsi", calls)
 
     def test_official_deps_only_and_version_constraints_plus_arch_checkdepends(self) -> None:
         custom_srcinfo = (
@@ -312,7 +312,7 @@ exit {paru_rc}
             self.assertEqual(r.returncode, 0, r.stderr)
             calls = log_file.read_text(encoding="utf-8")
             self.assertNotIn("yay -S", calls)
-            self.assertIn("makepkg -si", calls)
+            self.assertIn("makepkg -Cfsi", calls)
 
     def test_both_helpers_installed_user_chooses_paru(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -337,7 +337,7 @@ exit {paru_rc}
                 calls = log_file.read_text(encoding="utf-8")
                 self.assertIn(f"git clone --depth=1 https://aur.archlinux.org/{helper}.git", calls)
                 self.assertIn(f"{helper} -S --needed --asdeps", calls)
-                self.assertIn("makepkg -si", calls)
+                self.assertIn("makepkg -Cfsi", calls)
 
     def test_user_cancels_helper_choice_cleanly(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -399,7 +399,7 @@ exit {paru_rc}
             self.assertIn("Failed to resolve or install dependencies", r.stderr)
             self.assertIn("python-materialyoucolor", r.stderr)
             self.assertNotIn("built and installed successfully", r.stdout)
-            self.assertNotIn("makepkg -si", log_file.read_text(encoding="utf-8"))
+            self.assertNotIn("makepkg -Cfsi", log_file.read_text(encoding="utf-8"))
             self.assertEqual(list(tmp_path.glob("helysium-srcinfo.*")), [])
 
     def test_makepkg_build_failure_reports_error_and_never_claims_success(self) -> None:
@@ -413,7 +413,7 @@ exit {paru_rc}
             )
             r = self._run_install(env, script_path=script)
             self.assertEqual(r.returncode, 1)
-            self.assertIn("Failed to build or install HelysIum-cli with 'makepkg -si'", r.stderr)
+            self.assertIn("Failed to build or install HelysIum-cli with 'makepkg -Cfsi'", r.stderr)
             self.assertNotIn("built and installed successfully", r.stdout)
             self.assertEqual(list(tmp_path.glob("helysium-srcinfo.*")), [])
 

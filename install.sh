@@ -5,7 +5,7 @@ set -euo pipefail
 # Uses packaging/arch/PKGBUILD as the single source of truth:
 # extracts dependencies via `makepkg --printsrcinfo` into a temporary file,
 # installs missing official/AUR dependencies via yay or paru, and builds/installs
-# the local package with `makepkg -si`.
+# the local package with `makepkg -Cfsi`.
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 PKGBUILD_DIR="${SCRIPT_DIR}/packaging/arch"
@@ -284,14 +284,14 @@ if (( ${#missing_pkg_deps[@]} > 0 )); then
     fi
 fi
 
-info "Building and installing HelysIum-cli from ${PKGBUILD_DIR} using 'makepkg -si'..."
+info "Building and installing HelysIum-cli from ${PKGBUILD_DIR} using 'makepkg -Cfsi'..."
 rc=0
-(cd "$PKGBUILD_DIR" && makepkg -si) || rc=$?
+(cd "$PKGBUILD_DIR" && makepkg -Cfsi) || rc=$?
 
 # --- Step E: Result ---
 
 if (( rc != 0 )); then
-    err "Failed to build or install HelysIum-cli with 'makepkg -si' (exit code ${rc})."
+    err "Failed to build or install HelysIum-cli with 'makepkg -Cfsi' (exit code ${rc})."
     err "Inspect the output above and retry once any build or dependency issue is resolved."
     exit "$rc"
 fi

@@ -56,7 +56,7 @@ cd HelysIum-cli
 What `./install.sh` does:
 1. Checks Arch Linux compatibility, non-root execution, and official prerequisites (`git`, `base-devel`, `pacman`, `sudo`), asking for confirmation before installing missing prerequisites via `pacman`.
 2. Detects `yay` or `paru`. If both are installed, it asks which one to use. If neither is installed, it asks you to choose `yay` or `paru` and requests explicit confirmation before cloning and building it from the official AUR with `makepkg -si`.
-3. Reads `packaging/arch/PKGBUILD` metadata via `makepkg --printsrcinfo`, installs missing official and AUR dependencies (`python-pillow`, `python-materialyoucolor`, Python build tools) via `yay` or `paru`, and then builds and installs `helysium-cli` locally with `makepkg -si`.
+3. Reads `packaging/arch/PKGBUILD` metadata via `makepkg --printsrcinfo`, installs missing official and AUR dependencies (`python-pillow`, `python-materialyoucolor`, Python build tools) via `yay` or `paru`, and then builds and installs `helysium-cli` locally with `makepkg -Cfsi` (forcing a clean rebuild from the current checkout).
 
 > [!NOTE]
 > `makepkg -si` alone **cannot** resolve AUR dependencies such as `python-materialyoucolor`.
@@ -67,7 +67,7 @@ What `./install.sh` does:
 1. Install build prerequisites (`base-devel`, Python packaging tools) and official runtime dependencies via `pacman`:
 
 ```sh
-sudo pacman -S --needed base-devel git python-build python-installer python-hatchling python-hatch-vcs python-wheel python-pillow
+sudo pacman -S --needed base-devel git python-build python-installer python-hatchling python-wheel python-pillow
 ```
 
 2. Install the required AUR dependency `python-materialyoucolor` (since `makepkg -si` alone does not resolve AUR dependencies):
@@ -108,7 +108,7 @@ After installing the prerequisites above (plus any optional [external dependenci
 ```sh
 git clone https://github.com/Icael-dev/HelysIum-cli.git
 cd HelysIum-cli
-SETUPTOOLS_SCM_PRETEND_VERSION=0.1.0 python -m build --wheel --no-isolation
+python -m build --wheel --no-isolation
 sudo python -m installer dist/*.whl
 sudo cp completions/_helysium /usr/share/zsh/site-functions/_helysium
 ```
@@ -271,6 +271,34 @@ All configuration options are in `~/.config/helysium/cli.json`.
 ```
 
 </details>
+
+## Versioning and Releases
+
+`src/helysium/_version.py` (`__version__`) is the **single source of truth** for the application version.
+`pyproject.toml` reads it dynamically via `[tool.hatch.version] path = "src/helysium/_version.py"`, and
+`helysium --version` displays it directly (from installed distribution metadata, falling back to `_version.py`).
+
+### Version bump rules
+
+- **Bug fix (patch)**: increment the patch number (`0.1.0` -> `0.1.1`) and reset `pkgrel=1`.
+- **Backwards-compatible feature (minor)**: increment the minor number (`0.1.1` -> `0.2.0`) and reset `pkgrel=1`.
+- **Breaking change (major)**: increment the major number (`0.x.y` -> `1.0.0`) and reset `pkgrel=1`.
+- **Arch packaging-only change (`PKGBUILD` without application version change)**: keep `pkgver` and increment `pkgrel` (`1` -> `2`).
+- **Docs-only or test-only changes** with no impact on the installed package: do **not** bump the version.
+
+### Files to update on a publishable change
+
+1. `src/helysium/_version.py` — update `__version__ = "X.Y.Z"`.
+2. `packaging/arch/PKGBUILD` — update `pkgver=X.Y.Z` and `pkgrel=1` (or bump `pkgrel` only for packaging-only fixes).
+
+Both `packaging/arch/PKGBUILD` (`build()`) and `tests/test_m24_traceback_and_version.py` enforce that `pkgver` matches `src/helysium/_version.py`.
+
+### Verification and release checklist
+
+1. Run the test suite: `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -B -m unittest discover -s tests`.
+2. Verify `helysium --version` reports the expected `HelysIum-cli: X.Y.Z`.
+3. Rebuild and install via `./install.sh` (which runs `makepkg -Cfsi` to guarantee a clean rebuild) and verify `pacman -Q helysium-cli` matches `X.Y.Z-<pkgrel>`.
+4. Tag (`vX.Y.Z`) and publish the release manually once verified.
 
 ## Testing
 
