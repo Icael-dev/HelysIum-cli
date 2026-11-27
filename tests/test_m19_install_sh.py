@@ -367,8 +367,28 @@ exit {paru_rc}
             self.assertFalse((pkg_dir / ".SRCINFO").exists())
             self.assertNotIn("yay -Bi .", log_file.read_text(encoding="utf-8"))
 
+    def test_helper_receives_interactive_stdin_prompts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            script, pkg_dir = self._stage_isolated_repo(tmp_path)
+            answer_file = tmp_path / "helper_answer.txt"
+            env, _ = self._make_fake_env(
+                tmp_path,
+                include_bins=("pacman", "sudo", "git", "makepkg", "yay"),
+                yay_extra_script=(
+                    'printf "Packages to cleanBuild? "\n'
+                    'if ! IFS= read -r ans; then echo "-> EOF" >&2; exit 1; fi\n'
+                    f'printf "%s\\n" "$ans" > "{answer_file}"\n'
+                ),
+            )
+            r = self._run_install(env, stdin_text="N\n", script_path=script)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("Packages to cleanBuild?", r.stdout)
+            self.assertEqual(answer_file.read_text(encoding="utf-8").strip(), "N")
+            self.assertFalse((pkg_dir / ".SRCINFO").exists())
+
     def test_interruption_cleans_temporary_srcinfo_and_preserves_preexisting_srcinfo(self) -> None:
-        # Case A: temporary .SRCINFO created by script -> cleaned on SIGTERM
+        # Case A: temporary .SRCINFO created by script -> cleaned on process-group SIGINT (Ctrl+C)
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             script, pkg_dir = self._stage_isolated_repo(tmp_path)
@@ -384,6 +404,7 @@ exit {paru_rc}
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
+                start_new_session=True,
             )
             for _ in range(50):
                 if ready.exists():
@@ -391,12 +412,12 @@ exit {paru_rc}
                 time.sleep(0.05)
             self.assertTrue(ready.exists(), "yay mock did not start in time")
             self.assertTrue((pkg_dir / ".SRCINFO").is_file())
-            proc.send_signal(signal.SIGTERM)
+            os.killpg(proc.pid, signal.SIGINT)
             proc.communicate(timeout=5)
             self.assertFalse((pkg_dir / ".SRCINFO").exists())
             self.assertEqual(list(tmp_path.glob("helysium-srcinfo.*")), [])
 
-        # Case B: preexisting .SRCINFO -> preserved on SIGTERM
+        # Case B: preexisting .SRCINFO -> preserved on process-group SIGINT (Ctrl+C)
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             script, pkg_dir = self._stage_isolated_repo(tmp_path)
@@ -414,13 +435,14 @@ exit {paru_rc}
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
+                start_new_session=True,
             )
             for _ in range(50):
                 if ready.exists():
                     break
                 time.sleep(0.05)
             self.assertTrue(ready.exists())
-            proc.send_signal(signal.SIGTERM)
+            os.killpg(proc.pid, signal.SIGINT)
             proc.communicate(timeout=5)
             self.assertTrue(srcinfo.is_file())
             self.assertEqual(srcinfo.read_text(encoding="utf-8"), SAMPLE_SRCINFO)

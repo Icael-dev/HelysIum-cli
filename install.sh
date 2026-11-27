@@ -13,13 +13,8 @@ AUR_BASE_URL="${HELYSIUM_AUR_BASE_URL:-https://aur.archlinux.org}"
 TMP_DIR=""
 TMP_SRCINFO=""
 CREATED_SRCINFO=""
-CHILD_PID=""
 
 cleanup() {
-    if [[ -n "$CHILD_PID" ]] && kill -0 "$CHILD_PID" 2>/dev/null; then
-        kill "$CHILD_PID" 2>/dev/null || true
-        wait "$CHILD_PID" 2>/dev/null || true
-    fi
     if [[ -n "$CREATED_SRCINFO" && -f "$CREATED_SRCINFO" ]]; then
         rm -f -- "$CREATED_SRCINFO"
     fi
@@ -247,12 +242,11 @@ else
     info "Created temporary .SRCINFO for local AUR build (will be cleaned up automatically)."
 fi
 
+# Run in the foreground so stdin stays attached to the user's terminal for interactive prompts
+# (backgrounding with `&` in a non-interactive shell redirects stdin to /dev/null).
 info "Building and installing HelysIum-cli from ${PKGBUILD_DIR} using '${AUR_HELPER} -Bi .'..."
 rc=0
-(cd "$PKGBUILD_DIR" && exec "$AUR_HELPER" -Bi .) &
-CHILD_PID=$!
-wait "$CHILD_PID" || rc=$?
-CHILD_PID=""
+(cd "$PKGBUILD_DIR" && "$AUR_HELPER" -Bi .) || rc=$?
 
 # --- Step E: Result ---
 
