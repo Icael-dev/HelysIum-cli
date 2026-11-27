@@ -11,13 +11,29 @@ OS_RELEASE_FILE="${HELYSIUM_OS_RELEASE:-/etc/os-release}"
 AUR_BASE_URL="${HELYSIUM_AUR_BASE_URL:-https://aur.archlinux.org}"
 
 TMP_DIR=""
+TMP_SRCINFO=""
+CREATED_SRCINFO=""
+CHILD_PID=""
 
 cleanup() {
+    if [[ -n "$CHILD_PID" ]] && kill -0 "$CHILD_PID" 2>/dev/null; then
+        kill "$CHILD_PID" 2>/dev/null || true
+        wait "$CHILD_PID" 2>/dev/null || true
+    fi
+    if [[ -n "$CREATED_SRCINFO" && -f "$CREATED_SRCINFO" ]]; then
+        rm -f -- "$CREATED_SRCINFO"
+    fi
+    if [[ -n "$TMP_SRCINFO" && -f "$TMP_SRCINFO" ]]; then
+        rm -f -- "$TMP_SRCINFO"
+    fi
     if [[ -n "$TMP_DIR" && -d "$TMP_DIR" ]]; then
         rm -rf -- "$TMP_DIR"
     fi
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 info() {
     printf ':: %s\n' "$*"
@@ -201,11 +217,42 @@ if (( NEED_BOOTSTRAP == 1 )); then
     info "AUR helper '${AUR_HELPER}' is ready."
 fi
 
-# --- Step D: Resolve dependencies and build/install local PKGBUILD ---
+# --- Step D: Generate/validate .SRCINFO and build/install local PKGBUILD ---
+
+SRCINFO_PATH="${PKGBUILD_DIR}/.SRCINFO"
+TMP_SRCINFO="$(mktemp "${TMPDIR:-/tmp}/helysium-srcinfo.XXXXXX")"
+
+info "Generating package metadata (.SRCINFO) from PKGBUILD..."
+if ! (cd "$PKGBUILD_DIR" && makepkg --printsrcinfo) > "$TMP_SRCINFO"; then
+    err "Failed to generate .SRCINFO via 'makepkg --printsrcinfo' in ${PKGBUILD_DIR}."
+    exit 1
+fi
+
+if [[ ! -s "$TMP_SRCINFO" ]] || ! grep -Eq '^[[:space:]]*pkgbase[[:space:]]*=' "$TMP_SRCINFO" || ! grep -Eq '^[[:space:]]*pkgname[[:space:]]*=' "$TMP_SRCINFO"; then
+    err "Generated .SRCINFO is empty or invalid (missing pkgbase/pkgname metadata)."
+    exit 1
+fi
+
+if [[ -e "$SRCINFO_PATH" || -L "$SRCINFO_PATH" ]]; then
+    if cmp -s "$TMP_SRCINFO" "$SRCINFO_PATH"; then
+        info "Existing .SRCINFO matches PKGBUILD; reusing it without modification."
+    else
+        err "Existing ${SRCINFO_PATH} differs from 'makepkg --printsrcinfo' output."
+        err "Refusing to overwrite it automatically; please review or update ${SRCINFO_PATH} manually."
+        exit 1
+    fi
+else
+    cp -- "$TMP_SRCINFO" "$SRCINFO_PATH"
+    CREATED_SRCINFO="$SRCINFO_PATH"
+    info "Created temporary .SRCINFO for local AUR build (will be cleaned up automatically)."
+fi
 
 info "Building and installing HelysIum-cli from ${PKGBUILD_DIR} using '${AUR_HELPER} -Bi .'..."
 rc=0
-(cd "$PKGBUILD_DIR" && "$AUR_HELPER" -Bi .) || rc=$?
+(cd "$PKGBUILD_DIR" && exec "$AUR_HELPER" -Bi .) &
+CHILD_PID=$!
+wait "$CHILD_PID" || rc=$?
+CHILD_PID=""
 
 # --- Step E: Result ---
 
