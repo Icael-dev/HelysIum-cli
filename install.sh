@@ -2,8 +2,10 @@
 set -euo pipefail
 
 # HelysIum-cli automated Arch Linux installer from a GitHub clone.
-# Uses packaging/arch/PKGBUILD as the single source of truth and delegates
-# official + AUR dependency resolution to yay or paru (`<helper> -Bi .`).
+# Uses packaging/arch/PKGBUILD as the single source of truth:
+# extracts dependencies via `makepkg --printsrcinfo` into a temporary file,
+# installs missing official/AUR dependencies via yay or paru, and builds/installs
+# the local package with `makepkg -si`.
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 PKGBUILD_DIR="${SCRIPT_DIR}/packaging/arch"
@@ -12,12 +14,8 @@ AUR_BASE_URL="${HELYSIUM_AUR_BASE_URL:-https://aur.archlinux.org}"
 
 TMP_DIR=""
 TMP_SRCINFO=""
-CREATED_SRCINFO=""
 
 cleanup() {
-    if [[ -n "$CREATED_SRCINFO" && -f "$CREATED_SRCINFO" ]]; then
-        rm -f -- "$CREATED_SRCINFO"
-    fi
     if [[ -n "$TMP_SRCINFO" && -f "$TMP_SRCINFO" ]]; then
         rm -f -- "$TMP_SRCINFO"
     fi
@@ -212,12 +210,37 @@ if (( NEED_BOOTSTRAP == 1 )); then
     info "AUR helper '${AUR_HELPER}' is ready."
 fi
 
-# --- Step D: Generate/validate .SRCINFO and build/install local PKGBUILD ---
+# --- Step D: Extract PKGBUILD dependencies via temporary .SRCINFO, install them via helper, then makepkg -si ---
 
-SRCINFO_PATH="${PKGBUILD_DIR}/.SRCINFO"
+HOST_ARCH="$(uname -m)"
+extract_srcinfo_deps() {
+    local srcinfo_file="$1"
+    local line key val
+    local -A seen=()
+    while IFS= read -r line; do
+        line="${line#"${line%%[![:space:]]*}"}"
+        [[ -z "$line" || "$line" == \#* ]] && continue
+        [[ "$line" == *=* ]] || continue
+        key="${line%%=*}"
+        val="${line#*=}"
+        key="${key%"${key##*[![:space:]]}"}"
+        val="${val#"${val%%[![:space:]]*}"}"
+        val="${val%"${val##*[![:space:]]}"}"
+        [[ -z "$val" ]] && continue
+        case "$key" in
+            depends|makedepends|checkdepends|"depends_${HOST_ARCH}"|"makedepends_${HOST_ARCH}"|"checkdepends_${HOST_ARCH}")
+                if [[ -z "${seen[$val]+x}" ]]; then
+                    seen["$val"]=1
+                    printf '%s\n' "$val"
+                fi
+                ;;
+        esac
+    done < "$srcinfo_file"
+}
+
 TMP_SRCINFO="$(mktemp "${TMPDIR:-/tmp}/helysium-srcinfo.XXXXXX")"
 
-info "Generating package metadata (.SRCINFO) from PKGBUILD..."
+info "Generating temporary package metadata (.SRCINFO) from PKGBUILD..."
 if ! (cd "$PKGBUILD_DIR" && makepkg --printsrcinfo) > "$TMP_SRCINFO"; then
     err "Failed to generate .SRCINFO via 'makepkg --printsrcinfo' in ${PKGBUILD_DIR}."
     exit 1
@@ -228,33 +251,50 @@ if [[ ! -s "$TMP_SRCINFO" ]] || ! grep -Eq '^[[:space:]]*pkgbase[[:space:]]*=' "
     exit 1
 fi
 
-if [[ -e "$SRCINFO_PATH" || -L "$SRCINFO_PATH" ]]; then
-    if cmp -s "$TMP_SRCINFO" "$SRCINFO_PATH"; then
-        info "Existing .SRCINFO matches PKGBUILD; reusing it without modification."
+all_pkg_deps=()
+while IFS= read -r dep; do
+    [[ -n "$dep" ]] && all_pkg_deps+=("$dep")
+done < <(extract_srcinfo_deps "$TMP_SRCINFO")
+
+missing_pkg_deps=()
+if (( ${#all_pkg_deps[@]} > 0 )); then
+    t_rc=0
+    t_out="$(pacman -T "${all_pkg_deps[@]}" 2>/dev/null)" || t_rc=$?
+    if (( t_rc == 0 )); then
+        info "All PKGBUILD dependencies are already satisfied."
+    elif (( t_rc == 127 )); then
+        while IFS= read -r dep; do
+            [[ -n "$dep" ]] && missing_pkg_deps+=("$dep")
+        done <<< "$t_out"
     else
-        err "Existing ${SRCINFO_PATH} differs from 'makepkg --printsrcinfo' output."
-        err "Refusing to overwrite it automatically; please review or update ${SRCINFO_PATH} manually."
+        err "Failed to check dependencies with 'pacman -T' (exit code ${t_rc})."
         exit 1
     fi
-else
-    cp -- "$TMP_SRCINFO" "$SRCINFO_PATH"
-    CREATED_SRCINFO="$SRCINFO_PATH"
-    info "Created temporary .SRCINFO for local AUR build (will be cleaned up automatically)."
 fi
 
-# Run in the foreground so stdin stays attached to the user's terminal for interactive prompts
-# (backgrounding with `&` in a non-interactive shell redirects stdin to /dev/null).
-info "Building and installing HelysIum-cli from ${PKGBUILD_DIR} using '${AUR_HELPER} -Bi .'..."
+# Run helper and makepkg in the foreground so stdin stays attached to the user's terminal
+# for interactive prompts (and yay cleanBuild never touches packaging/arch/).
+if (( ${#missing_pkg_deps[@]} > 0 )); then
+    info "Installing missing PKGBUILD dependencies with '${AUR_HELPER}': ${missing_pkg_deps[*]}"
+    dep_rc=0
+    "$AUR_HELPER" -S --needed --asdeps "${missing_pkg_deps[@]}" || dep_rc=$?
+    if (( dep_rc != 0 )); then
+        err "Failed to resolve or install dependencies (${missing_pkg_deps[*]}) with '${AUR_HELPER}' (exit code ${dep_rc})."
+        exit "$dep_rc"
+    fi
+fi
+
+info "Building and installing HelysIum-cli from ${PKGBUILD_DIR} using 'makepkg -si'..."
 rc=0
-(cd "$PKGBUILD_DIR" && "$AUR_HELPER" -Bi .) || rc=$?
+(cd "$PKGBUILD_DIR" && makepkg -si) || rc=$?
 
 # --- Step E: Result ---
 
 if (( rc != 0 )); then
-    err "Failed to build or install HelysIum-cli with '${AUR_HELPER} -Bi .' (exit code ${rc})."
-    err "If an official or AUR dependency (such as 'python-materialyoucolor') failed to resolve, inspect the output above and retry."
+    err "Failed to build or install HelysIum-cli with 'makepkg -si' (exit code ${rc})."
+    err "Inspect the output above and retry once any build or dependency issue is resolved."
     exit "$rc"
 fi
 
-info "HelysIum-cli has been built and installed successfully using ${AUR_HELPER}."
+info "HelysIum-cli has been built and installed successfully."
 info "Run 'helysium --version' or 'helysium doctor' to verify your installation."

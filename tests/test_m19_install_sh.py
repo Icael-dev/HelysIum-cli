@@ -1,4 +1,5 @@
 import os
+import platform
 import shutil
 import signal
 import stat
@@ -10,7 +11,20 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 INSTALL_SH = REPO_ROOT / "install.sh"
-SAMPLE_SRCINFO = "pkgbase = helysium-cli\n\tpkgver = 0.1.0\n\tpkgrel = 1\n\npkgname = helysium-cli\n"
+HOST_ARCH = platform.machine()
+SAMPLE_SRCINFO = (
+    "pkgbase = helysium-cli\n"
+    "\tpkgver = 0.1.0\n"
+    "\tpkgrel = 1\n"
+    "\tdepends = python>=3.13\n"
+    "\tdepends = python-pillow\n"
+    "\tdepends = python-materialyoucolor\n"
+    "\tmakedepends = git\n"
+    "\tmakedepends = python-build\n"
+    "\toptdepends = grim: screenshot capture\n"
+    "\n"
+    "pkgname = helysium-cli\n"
+)
 
 
 def _write_exec(path: Path, content: str) -> None:
@@ -33,12 +47,14 @@ class TestInstallSh(unittest.TestCase):
         *,
         include_bins: tuple[str, ...] = ("pacman", "sudo", "git", "makepkg"),
         base_devel_installed: bool = True,
+        missing_deps: tuple[str, ...] = ("python-materialyoucolor", "python-build"),
         yay_rc: int = 0,
         yay_stderr: str = "",
         yay_extra_script: str = "",
         paru_rc: int = 0,
         git_clone_rc: int = 0,
-        makepkg_rc: int = 0,
+        makepkg_helper_rc: int = 0,
+        makepkg_pkg_rc: int = 0,
         printsrcinfo_rc: int = 0,
         printsrcinfo_out: str = SAMPLE_SRCINFO,
         os_release_content: str = 'ID=arch\nPRETTY_NAME="Arch Linux"\n',
@@ -52,8 +68,9 @@ class TestInstallSh(unittest.TestCase):
         os_release.write_text(os_release_content, encoding="utf-8")
         srcinfo_fixture = tmp / "srcinfo.fixture"
         srcinfo_fixture.write_text(printsrcinfo_out, encoding="utf-8")
+        missing_fixture = tmp / "missing_deps.txt"
+        missing_fixture.write_text("\n".join(missing_deps) + ("\n" if missing_deps else ""), encoding="utf-8")
 
-        # Always provide minimal coreutils symlinks/wrappers needed by install.sh
         for util in (
             "bash",
             "grep",
@@ -67,9 +84,8 @@ class TestInstallSh(unittest.TestCase):
             "mkdir",
             "cat",
             "chmod",
-            "cmp",
-            "cp",
             "id",
+            "uname",
             "sleep",
         ):
             real = subprocess.check_output(["which", util], text=True).strip()
@@ -83,6 +99,20 @@ class TestInstallSh(unittest.TestCase):
 echo "pacman $*" >> "{log_file}"
 if [[ "$1" == "-Qq" && "$2" == "base-devel" ]]; then
     exit {bd_rc}
+fi
+if [[ "$1" == "-T" ]]; then
+    shift
+    found_missing=0
+    for req in "$@"; do
+        if grep -Fqx -- "$req" "{missing_fixture}"; then
+            printf '%s\\n' "$req"
+            found_missing=1
+        fi
+    done
+    if (( found_missing == 1 )); then
+        exit 127
+    fi
+    exit 0
 fi
 exit 0
 """,
@@ -127,20 +157,23 @@ if [[ "$1" == "--printsrcinfo" ]]; then
     cat "{srcinfo_fixture}"
     exit 0
 fi
-if [[ "{makepkg_rc}" -ne 0 ]]; then
-    echo "ERROR: simulated makepkg failure" >&2
-    exit {makepkg_rc}
-fi
-# Simulate helper installed into fake bin_dir
-helper_name="$(basename "$PWD")"
-if [[ "$helper_name" == "yay" || "$helper_name" == "paru" ]]; then
-    cat > "{bin_dir}/$helper_name" <<'EOF'
+dir_name="$(basename "$PWD")"
+if [[ "$dir_name" == "yay" || "$dir_name" == "paru" ]]; then
+    if [[ "{makepkg_helper_rc}" -ne 0 ]]; then
+        echo "ERROR: simulated helper makepkg failure" >&2
+        exit {makepkg_helper_rc}
+    fi
+    cat > "{bin_dir}/$dir_name" <<'EOF'
 #!/usr/bin/env bash
-echo "$0 $*" >> "{log_file}"
-test -f .SRCINFO || {{ echo "missing .SRCINFO" >&2; exit 2; }}
+echo "$(basename "$0") $*" >> "{log_file}"
 exit 0
 EOF
-    chmod +x "{bin_dir}/$helper_name"
+    chmod +x "{bin_dir}/$dir_name"
+    exit 0
+fi
+if [[ "{makepkg_pkg_rc}" -ne 0 ]]; then
+    echo "ERROR: simulated package makepkg failure" >&2
+    exit {makepkg_pkg_rc}
 fi
 exit 0
 """,
@@ -151,11 +184,6 @@ exit 0
                 bin_dir / "yay",
                 f"""#!/usr/bin/env bash
 echo "yay $*" >> "{log_file}"
-if [[ -f .SRCINFO ]]; then
-    echo "yay_saw_srcinfo=1" >> "{log_file}"
-else
-    echo "yay_saw_srcinfo=0" >> "{log_file}"
-fi
 {yay_extra_script}
 if [[ -n "{yay_stderr}" ]]; then
     echo "{yay_stderr}" >&2
@@ -169,11 +197,6 @@ exit {yay_rc}
                 bin_dir / "paru",
                 f"""#!/usr/bin/env bash
 echo "paru $*" >> "{log_file}"
-if [[ -f .SRCINFO ]]; then
-    echo "paru_saw_srcinfo=1" >> "{log_file}"
-else
-    echo "paru_saw_srcinfo=0" >> "{log_file}"
-fi
 exit {paru_rc}
 """,
             )
@@ -206,7 +229,7 @@ exit {paru_rc}
         st = INSTALL_SH.stat()
         self.assertTrue(bool(st.st_mode & stat.S_IXUSR), "install.sh must be executable")
         text = INSTALL_SH.read_text(encoding="utf-8")
-        for forbidden in ("--nodeps", "--skipinteg", "curl ", "wget "):
+        for forbidden in ("--nodeps", "--skipinteg", "curl ", "wget ", "-Bi"):
             self.assertNotIn(forbidden, text)
 
     def test_refuses_root_execution(self) -> None:
@@ -218,99 +241,7 @@ exit {paru_rc}
             self.assertIn("Do not run install.sh as root", r.stderr)
             self.assertEqual(log_file.read_text(encoding="utf-8"), "")
 
-    def test_yay_already_installed_runs_yay_Bi(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            env, log_file = self._make_fake_env(Path(tmp), include_bins=("pacman", "sudo", "git", "makepkg", "yay"))
-            r = self._run_install(env)
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn("Detected AUR helper: yay", r.stdout)
-            self.assertIn("built and installed successfully using yay", r.stdout)
-            self.assertIn("yay -Bi .", log_file.read_text(encoding="utf-8"))
-
-    def test_paru_already_installed_runs_paru_Bi(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            env, log_file = self._make_fake_env(Path(tmp), include_bins=("pacman", "sudo", "git", "makepkg", "paru"))
-            r = self._run_install(env)
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn("Detected AUR helper: paru", r.stdout)
-            self.assertIn("paru -Bi .", log_file.read_text(encoding="utf-8"))
-
-    def test_both_helpers_installed_user_chooses_paru(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            env, log_file = self._make_fake_env(
-                Path(tmp), include_bins=("pacman", "sudo", "git", "makepkg", "yay", "paru")
-            )
-            r = self._run_install(env, stdin_text="2\n")
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn("Selected AUR helper: paru", r.stdout)
-            self.assertIn("paru -Bi .", log_file.read_text(encoding="utf-8"))
-
-    def test_no_helper_choose_yay_bootstraps_and_installs(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            env, log_file = self._make_fake_env(Path(tmp))
-            r = self._run_install(env, stdin_text="1\ny\n")
-            self.assertEqual(r.returncode, 0, r.stderr)
-            calls = log_file.read_text(encoding="utf-8")
-            self.assertIn("git clone --depth=1 https://aur.archlinux.org/yay.git", calls)
-            self.assertIn("makepkg -si", calls)
-            self.assertIn("yay -Bi .", calls)
-
-    def test_no_helper_choose_paru_bootstraps_and_installs(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            env, log_file = self._make_fake_env(Path(tmp))
-            r = self._run_install(env, stdin_text="2\ny\n")
-            self.assertEqual(r.returncode, 0, r.stderr)
-            calls = log_file.read_text(encoding="utf-8")
-            self.assertIn("git clone --depth=1 https://aur.archlinux.org/paru.git", calls)
-            self.assertIn("makepkg -si", calls)
-            self.assertIn("paru -Bi .", calls)
-
-    def test_user_cancels_helper_choice_cleanly(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            env, log_file = self._make_fake_env(Path(tmp))
-            r = self._run_install(env, stdin_text="q\n")
-            self.assertEqual(r.returncode, 0)
-            self.assertIn("Installation cancelled", r.stdout)
-            self.assertNotIn("git clone", log_file.read_text(encoding="utf-8"))
-
-    def test_missing_prerequisites_declined_exits_nonzero(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            env, log_file = self._make_fake_env(
-                Path(tmp), include_bins=("pacman", "sudo", "makepkg"), base_devel_installed=False
-            )
-            r = self._run_install(env, stdin_text="n\n")
-            self.assertEqual(r.returncode, 1)
-            self.assertIn("Missing official prerequisites: git base-devel", r.stderr)
-            self.assertNotIn("sudo pacman", log_file.read_text(encoding="utf-8"))
-
-    def test_helper_bootstrap_failure_exits_nonzero_and_cleans_tmp(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            env, _ = self._make_fake_env(Path(tmp), makepkg_rc=1)
-            r = self._run_install(env, stdin_text="1\ny\n")
-            self.assertEqual(r.returncode, 1)
-            self.assertIn("Failed to build or install AUR helper 'yay'", r.stderr)
-            self.assertEqual(list(Path(tmp).glob("helysium-aur-helper.*")), [])
-
-    def test_dependency_or_package_build_failure_reports_error_and_never_claims_success(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            script, pkg_dir = self._stage_isolated_repo(tmp_path)
-            env, _ = self._make_fake_env(
-                tmp_path,
-                include_bins=("pacman", "sudo", "git", "makepkg", "yay"),
-                yay_rc=1,
-                yay_stderr="could not satisfy dependencies: python-materialyoucolor",
-            )
-            r = self._run_install(env, script_path=script)
-            self.assertEqual(r.returncode, 1)
-            self.assertIn("Failed to build or install HelysIum-cli", r.stderr)
-            self.assertIn("python-materialyoucolor", r.stderr)
-            self.assertNotIn("built and installed successfully", r.stdout)
-            # Temporary .SRCINFO must be cleaned up on yay failure
-            self.assertFalse((pkg_dir / ".SRCINFO").exists())
-            self.assertEqual(list(tmp_path.glob("helysium-srcinfo.*")), [])
-
-    def test_srcinfo_absent_is_generated_temporarily_and_cleaned_up(self) -> None:
+    def test_yay_installs_missing_deps_and_runs_makepkg_si(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             script, pkg_dir = self._stage_isolated_repo(tmp_path)
@@ -319,58 +250,179 @@ exit {paru_rc}
             self.assertEqual(r.returncode, 0, r.stderr)
             calls = log_file.read_text(encoding="utf-8")
             self.assertIn("makepkg --printsrcinfo", calls)
-            self.assertIn("yay_saw_srcinfo=1", calls)
+            self.assertIn("yay -S --needed --asdeps python-materialyoucolor python-build", calls)
+            self.assertNotIn("yay -Bi", calls)
+            self.assertIn("makepkg -si", calls)
             self.assertFalse((pkg_dir / ".SRCINFO").exists())
             self.assertEqual(list(tmp_path.glob("helysium-srcinfo.*")), [])
-            self.assertFalse((REPO_ROOT / "packaging" / "arch" / ".SRCINFO").exists())
 
-    def test_srcinfo_existing_and_identical_is_preserved(self) -> None:
+    def test_paru_installs_missing_deps_and_runs_makepkg_si(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
-            script, pkg_dir = self._stage_isolated_repo(tmp_path)
-            srcinfo = pkg_dir / ".SRCINFO"
-            srcinfo.write_text(SAMPLE_SRCINFO, encoding="utf-8")
-            env, log_file = self._make_fake_env(tmp_path, include_bins=("pacman", "sudo", "git", "makepkg", "yay"))
+            script, _ = self._stage_isolated_repo(tmp_path)
+            env, log_file = self._make_fake_env(tmp_path, include_bins=("pacman", "sudo", "git", "makepkg", "paru"))
             r = self._run_install(env, script_path=script)
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn("Existing .SRCINFO matches PKGBUILD", r.stdout)
-            self.assertIn("yay_saw_srcinfo=1", log_file.read_text(encoding="utf-8"))
-            self.assertTrue(srcinfo.is_file())
-            self.assertEqual(srcinfo.read_text(encoding="utf-8"), SAMPLE_SRCINFO)
+            calls = log_file.read_text(encoding="utf-8")
+            self.assertIn("paru -S --needed --asdeps python-materialyoucolor python-build", calls)
+            self.assertIn("makepkg -si", calls)
 
-    def test_srcinfo_existing_and_different_aborts_without_modifying_file(self) -> None:
+    def test_official_deps_only_and_version_constraints_plus_arch_checkdepends(self) -> None:
+        custom_srcinfo = (
+            "pkgbase = helysium-cli\n"
+            "\tdepends = python>=3.13\n"
+            "\tdepends = python-pillow<=12.0-1\n"
+            f"\tdepends_{HOST_ARCH} = arch-only-dep>=1.0\n"
+            "\tdepends_otherarch = ignored-arch-dep\n"
+            "\tmakedepends = python-hatchling\n"
+            "\tcheckdepends = python-pytest\n"
+            "\toptdepends = grim: optional\n"
+            "pkgname = helysium-cli\n"
+        )
+        expected_missing = ("python>=3.13", "python-pillow<=12.0-1", "arch-only-dep>=1.0", "python-hatchling", "python-pytest")
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
-            script, pkg_dir = self._stage_isolated_repo(tmp_path)
-            srcinfo = pkg_dir / ".SRCINFO"
-            stale = "pkgbase = helysium-cli\n\tpkgver = 0.0.1\n\npkgname = helysium-cli\n"
-            srcinfo.write_text(stale, encoding="utf-8")
-            env, log_file = self._make_fake_env(tmp_path, include_bins=("pacman", "sudo", "git", "makepkg", "yay"))
-            r = self._run_install(env, script_path=script)
-            self.assertEqual(r.returncode, 1)
-            self.assertIn("differs from 'makepkg --printsrcinfo'", r.stderr)
-            self.assertEqual(srcinfo.read_text(encoding="utf-8"), stale)
-            self.assertNotIn("yay -Bi .", log_file.read_text(encoding="utf-8"))
-
-    def test_printsrcinfo_failure_aborts_cleanly_without_calling_helper(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            script, pkg_dir = self._stage_isolated_repo(tmp_path)
+            script, _ = self._stage_isolated_repo(tmp_path)
             env, log_file = self._make_fake_env(
                 tmp_path,
                 include_bins=("pacman", "sudo", "git", "makepkg", "yay"),
-                printsrcinfo_rc=1,
+                printsrcinfo_out=custom_srcinfo,
+                missing_deps=expected_missing,
+            )
+            r = self._run_install(env, script_path=script)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            calls = log_file.read_text(encoding="utf-8")
+            self.assertIn(
+                "yay -S --needed --asdeps python>=3.13 python-pillow<=12.0-1 arch-only-dep>=1.0 python-hatchling python-pytest",
+                calls,
+            )
+            self.assertNotIn("ignored-arch-dep", calls)
+            self.assertNotIn("grim", calls)
+
+    def test_all_deps_already_satisfied_skips_helper_install(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            script, _ = self._stage_isolated_repo(tmp_path)
+            env, log_file = self._make_fake_env(
+                tmp_path,
+                include_bins=("pacman", "sudo", "git", "makepkg", "yay"),
+                missing_deps=(),
+            )
+            r = self._run_install(env, script_path=script)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            calls = log_file.read_text(encoding="utf-8")
+            self.assertNotIn("yay -S", calls)
+            self.assertIn("makepkg -si", calls)
+
+    def test_both_helpers_installed_user_chooses_paru(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            script, _ = self._stage_isolated_repo(tmp_path)
+            env, log_file = self._make_fake_env(
+                tmp_path, include_bins=("pacman", "sudo", "git", "makepkg", "yay", "paru")
+            )
+            r = self._run_install(env, stdin_text="2\n", script_path=script)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("Selected AUR helper: paru", r.stdout)
+            self.assertIn("paru -S --needed --asdeps", log_file.read_text(encoding="utf-8"))
+
+    def test_no_helper_choose_yay_and_paru_bootstrap(self) -> None:
+        for choice, helper in (("1\ny\n", "yay"), ("2\ny\n", "paru")):
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                script, _ = self._stage_isolated_repo(tmp_path)
+                env, log_file = self._make_fake_env(tmp_path)
+                r = self._run_install(env, stdin_text=choice, script_path=script)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                calls = log_file.read_text(encoding="utf-8")
+                self.assertIn(f"git clone --depth=1 https://aur.archlinux.org/{helper}.git", calls)
+                self.assertIn(f"{helper} -S --needed --asdeps", calls)
+                self.assertIn("makepkg -si", calls)
+
+    def test_user_cancels_helper_choice_cleanly(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            script, _ = self._stage_isolated_repo(tmp_path)
+            env, log_file = self._make_fake_env(tmp_path)
+            r = self._run_install(env, stdin_text="q\n", script_path=script)
+            self.assertEqual(r.returncode, 0)
+            self.assertIn("Installation cancelled", r.stdout)
+            self.assertNotIn("git clone", log_file.read_text(encoding="utf-8"))
+
+    def test_missing_prerequisites_declined_exits_nonzero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            script, _ = self._stage_isolated_repo(tmp_path)
+            env, log_file = self._make_fake_env(
+                tmp_path, include_bins=("pacman", "sudo", "makepkg"), base_devel_installed=False
+            )
+            r = self._run_install(env, stdin_text="n\n", script_path=script)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("Missing official prerequisites: git base-devel", r.stderr)
+            self.assertNotIn("sudo pacman", log_file.read_text(encoding="utf-8"))
+
+    def test_helper_bootstrap_failure_exits_nonzero_and_cleans_tmp(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            script, _ = self._stage_isolated_repo(tmp_path)
+            env, _ = self._make_fake_env(tmp_path, makepkg_helper_rc=1)
+            r = self._run_install(env, stdin_text="1\ny\n", script_path=script)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("Failed to build or install AUR helper 'yay'", r.stderr)
+            self.assertEqual(list(tmp_path.glob("helysium-aur-helper.*")), [])
+
+    def test_printsrcinfo_failure_aborts_cleanly(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            script, _ = self._stage_isolated_repo(tmp_path)
+            env, log_file = self._make_fake_env(
+                tmp_path, include_bins=("pacman", "sudo", "git", "makepkg", "yay"), printsrcinfo_rc=1
             )
             r = self._run_install(env, script_path=script)
             self.assertEqual(r.returncode, 1)
             self.assertIn("Failed to generate .SRCINFO", r.stderr)
-            self.assertFalse((pkg_dir / ".SRCINFO").exists())
-            self.assertNotIn("yay -Bi .", log_file.read_text(encoding="utf-8"))
+            self.assertNotIn("yay -S", log_file.read_text(encoding="utf-8"))
+            self.assertEqual(list(tmp_path.glob("helysium-srcinfo.*")), [])
 
-    def test_helper_receives_interactive_stdin_prompts(self) -> None:
+    def test_dependency_resolution_failure_stops_before_makepkg(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            script, _ = self._stage_isolated_repo(tmp_path)
+            env, log_file = self._make_fake_env(
+                tmp_path,
+                include_bins=("pacman", "sudo", "git", "makepkg", "yay"),
+                yay_rc=1,
+                yay_stderr="could not satisfy dependencies: python-materialyoucolor",
+            )
+            r = self._run_install(env, script_path=script)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("Failed to resolve or install dependencies", r.stderr)
+            self.assertIn("python-materialyoucolor", r.stderr)
+            self.assertNotIn("built and installed successfully", r.stdout)
+            self.assertNotIn("makepkg -si", log_file.read_text(encoding="utf-8"))
+            self.assertEqual(list(tmp_path.glob("helysium-srcinfo.*")), [])
+
+    def test_makepkg_build_failure_reports_error_and_never_claims_success(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            script, _ = self._stage_isolated_repo(tmp_path)
+            env, _ = self._make_fake_env(
+                tmp_path,
+                include_bins=("pacman", "sudo", "git", "makepkg", "yay"),
+                makepkg_pkg_rc=1,
+            )
+            r = self._run_install(env, script_path=script)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("Failed to build or install HelysIum-cli with 'makepkg -si'", r.stderr)
+            self.assertNotIn("built and installed successfully", r.stdout)
+            self.assertEqual(list(tmp_path.glob("helysium-srcinfo.*")), [])
+
+    def test_interactive_cleanbuild_all_choice_never_exposes_or_deletes_local_srcinfo(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             script, pkg_dir = self._stage_isolated_repo(tmp_path)
+            preexisting = pkg_dir / ".SRCINFO"
+            preexisting.write_text("# user preexisting srcinfo\n", encoding="utf-8")
             answer_file = tmp_path / "helper_answer.txt"
             env, _ = self._make_fake_env(
                 tmp_path,
@@ -381,17 +433,18 @@ exit {paru_rc}
                     f'printf "%s\\n" "$ans" > "{answer_file}"\n'
                 ),
             )
-            r = self._run_install(env, stdin_text="N\n", script_path=script)
+            r = self._run_install(env, stdin_text="A\n", script_path=script)
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn("Packages to cleanBuild?", r.stdout)
-            self.assertEqual(answer_file.read_text(encoding="utf-8").strip(), "N")
-            self.assertFalse((pkg_dir / ".SRCINFO").exists())
+            self.assertEqual(answer_file.read_text(encoding="utf-8").strip(), "A")
+            # Preexisting .SRCINFO in packaging/arch is completely untouched
+            self.assertEqual(preexisting.read_text(encoding="utf-8"), "# user preexisting srcinfo\n")
 
-    def test_interruption_cleans_temporary_srcinfo_and_preserves_preexisting_srcinfo(self) -> None:
-        # Case A: temporary .SRCINFO created by script -> cleaned on process-group SIGINT (Ctrl+C)
+    def test_interruption_cleans_temp_srcinfo_and_preserves_repo_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             script, pkg_dir = self._stage_isolated_repo(tmp_path)
+            preexisting = pkg_dir / ".SRCINFO"
+            preexisting.write_text("# preexisting\n", encoding="utf-8")
             ready = tmp_path / "ready"
             env, _ = self._make_fake_env(
                 tmp_path,
@@ -411,41 +464,10 @@ exit {paru_rc}
                     break
                 time.sleep(0.05)
             self.assertTrue(ready.exists(), "yay mock did not start in time")
-            self.assertTrue((pkg_dir / ".SRCINFO").is_file())
             os.killpg(proc.pid, signal.SIGINT)
             proc.communicate(timeout=5)
-            self.assertFalse((pkg_dir / ".SRCINFO").exists())
             self.assertEqual(list(tmp_path.glob("helysium-srcinfo.*")), [])
-
-        # Case B: preexisting .SRCINFO -> preserved on process-group SIGINT (Ctrl+C)
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            script, pkg_dir = self._stage_isolated_repo(tmp_path)
-            srcinfo = pkg_dir / ".SRCINFO"
-            srcinfo.write_text(SAMPLE_SRCINFO, encoding="utf-8")
-            ready = tmp_path / "ready"
-            env, _ = self._make_fake_env(
-                tmp_path,
-                include_bins=("pacman", "sudo", "git", "makepkg", "yay"),
-                yay_extra_script=f'echo 1 > "{ready}"\nexec sleep 10\n',
-            )
-            proc = subprocess.Popen(
-                ["/usr/bin/env", "bash", str(script)],
-                env=env,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                start_new_session=True,
-            )
-            for _ in range(50):
-                if ready.exists():
-                    break
-                time.sleep(0.05)
-            self.assertTrue(ready.exists())
-            os.killpg(proc.pid, signal.SIGINT)
-            proc.communicate(timeout=5)
-            self.assertTrue(srcinfo.is_file())
-            self.assertEqual(srcinfo.read_text(encoding="utf-8"), SAMPLE_SRCINFO)
+            self.assertEqual(preexisting.read_text(encoding="utf-8"), "# preexisting\n")
 
 
 if __name__ == "__main__":

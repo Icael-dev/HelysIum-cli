@@ -56,7 +56,7 @@ cd HelysIum-cli
 What `./install.sh` does:
 1. Checks Arch Linux compatibility, non-root execution, and official prerequisites (`git`, `base-devel`, `pacman`, `sudo`), asking for confirmation before installing missing prerequisites via `pacman`.
 2. Detects `yay` or `paru`. If both are installed, it asks which one to use. If neither is installed, it asks you to choose `yay` or `paru` and requests explicit confirmation before cloning and building it from the official AUR with `makepkg -si`.
-3. Builds and installs `packaging/arch/PKGBUILD` via `<helper> -Bi .`, letting `yay` or `paru` resolve both official dependencies (`python-pillow`, Python build tools) and AUR dependencies (`python-materialyoucolor`) automatically.
+3. Reads `packaging/arch/PKGBUILD` metadata via `makepkg --printsrcinfo`, installs missing official and AUR dependencies (`python-pillow`, `python-materialyoucolor`, Python build tools) via `yay` or `paru`, and then builds and installs `helysium-cli` locally with `makepkg -si`.
 
 > [!NOTE]
 > `makepkg -si` alone **cannot** resolve AUR dependencies such as `python-materialyoucolor`.
