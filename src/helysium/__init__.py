@@ -13,7 +13,7 @@ def main() -> None:
             args.cls(args).run()
         else:
             parser.print_help()
-    except HyprlandIPCError as exc:
+    except (HyprlandIPCError, ValueError) as exc:
         fatal(str(exc))
     except KeyboardInterrupt:
         log("Exiting...")

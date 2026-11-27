@@ -126,10 +126,13 @@ class Command:
             info("Uninstall cancelled.")
             return
 
-        installer = PackageInstaller.get(
-            getattr(self.args, "aur_helper", None) or state.aur_helper,
-            getattr(self.args, "noconfirm", False),
-        )
+        try:
+            installer = PackageInstaller.get(
+                getattr(self.args, "aur_helper", None) or state.aur_helper,
+                getattr(self.args, "noconfirm", False),
+            )
+        except PackageError as exc:
+            fatal(exc)
         removed, absent, skipped, failed = self._remove_packages(installer, targets)
 
         # Update recorded state only for packages that were actually removed or confirmed absent

@@ -42,6 +42,7 @@ _helysium_shell() {
         '(-r --restart)'{-r,--restart}'[Kill and restart the shell]' \
         '(-s --show)'{-s,--show}'[Print all IPC commands]' \
         '(-l --log)'{-l,--log}'[Print the shell log]' \
+        '(-k --kill)'{-k,--kill}'[Kill the shell]' \
         '--log-rules[Log rules to apply]:rules:' \
         '1:target:((
             mpris\:"MPRIS control"
@@ -180,6 +181,7 @@ _helysium() {
 
     _arguments -C \
         '(-h --help)'{-h,--help}'[Show help]' \
+        '(-v --version)'{-v,--version}'[Print the current version]' \
         '1:subcommand:->subcommand' \
         '*::arg:->args'
 
@@ -218,6 +220,7 @@ _helysium() {
                         '(-h --help)'{-h,--help}'[Show help]' \
                         '(-r --region)'{-r,--region}'[Capture region]' \
                         '(-s --sound)'{-s,--sound}'[Capture sound]' \
+                        '(-p --pause)'{-p,--pause}'[Pause or resume the recording]' \
                         '(-c --clipboard)'{-c,--clipboard}'[Copy recording path to clipboard]'
                     ;;
                 clipboard)

@@ -3,6 +3,7 @@ import os
 import subprocess
 from argparse import Namespace
 from pathlib import Path
+from urllib.error import URLError
 from urllib.request import urlopen
 
 from helysium.utils.deps import fail_command, require_binary
@@ -93,10 +94,14 @@ class Command:
         ]
 
         # Fetch emojis
-        with urlopen(
-            "https://raw.githubusercontent.com/milesj/emojibase/refs/heads/master/packages/data/en/compact.raw.json"
-        ) as f:
-            emojis = json.load(f)
+        try:
+            with urlopen(
+                "https://raw.githubusercontent.com/milesj/emojibase/refs/heads/master/packages/data/en/compact.raw.json",
+                timeout=30,
+            ) as f:
+                emojis = json.load(f)
+        except (URLError, OSError, json.JSONDecodeError) as exc:
+            fail_command(f"failed to fetch emoji data: {exc}")
 
         for emoji in emojis:
             line = [emoji["unicode"]]
@@ -115,8 +120,14 @@ class Command:
             data.append(" ".join(line))
 
         # Fetch nerd font glyphs
-        with urlopen("https://raw.githubusercontent.com/ryanoasis/nerd-fonts/refs/heads/master/glyphnames.json") as f:
-            glyphs = json.load(f)
+        try:
+            with urlopen(
+                "https://raw.githubusercontent.com/ryanoasis/nerd-fonts/refs/heads/master/glyphnames.json",
+                timeout=30,
+            ) as f:
+                glyphs = json.load(f)
+        except (URLError, OSError, json.JSONDecodeError) as exc:
+            fail_command(f"failed to fetch nerd font glyph data: {exc}")
 
         buckets = {}
         for name, glyph in glyphs.items():
