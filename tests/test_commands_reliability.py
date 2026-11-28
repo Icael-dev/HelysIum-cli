@@ -406,6 +406,91 @@ class TestShellAndNotifyReliability(unittest.TestCase):
         self.assertIn("qs", out)
         self.assertIn("quickshell-git", out)
 
+    def test_shell_daemon_success_returns_cleanly(self) -> None:
+        cmd = shell.Command(Namespace(show=False, log=False, kill=False, restart=False, message=None, daemon=True, log_rules=None))
+        with (
+            mock.patch("helysium.utils.deps.shutil.which", return_value="/usr/bin/qs"),
+            mock.patch("helysium.subcommands.shell.subprocess.run", return_value=_completed(0)) as run_mock,
+        ):
+            cmd.run()
+        run_mock.assert_called_once_with(["qs", "-c", "helysium", "-n", "-d"], check=False)
+
+    def test_shell_daemon_nonzero_exit_propagates_failure(self) -> None:
+        stderr = io.StringIO()
+        cmd = shell.Command(Namespace(show=False, log=False, kill=False, restart=False, message=None, daemon=True, log_rules=None))
+        with (
+            mock.patch("helysium.utils.deps.shutil.which", return_value="/usr/bin/qs"),
+            mock.patch("helysium.subcommands.shell.subprocess.run", return_value=_completed(2)),
+            contextlib.redirect_stderr(stderr),
+        ):
+            with self.assertRaises(SystemExit) as ctx:
+                cmd.run()
+        self.assertEqual(ctx.exception.code, 1)
+        self.assertIn("exit code 2", stderr.getvalue())
+
+    def test_shell_daemon_oserror_exits_cleanly(self) -> None:
+        stderr = io.StringIO()
+        cmd = shell.Command(Namespace(show=False, log=False, kill=False, restart=False, message=None, daemon=True, log_rules=None))
+        with (
+            mock.patch("helysium.utils.deps.shutil.which", return_value="/usr/bin/qs"),
+            mock.patch("helysium.subcommands.shell.subprocess.run", side_effect=OSError("exec failed")),
+            contextlib.redirect_stderr(stderr),
+        ):
+            with self.assertRaises(SystemExit) as ctx:
+                cmd.run()
+        self.assertEqual(ctx.exception.code, 1)
+        self.assertIn("exec failed", stderr.getvalue())
+
+    def test_shell_foreground_success_returns_cleanly(self) -> None:
+        stdout = io.StringIO()
+        fake_proc = mock.MagicMock()
+        fake_proc.stdout = io.StringIO("shell started\n")
+        fake_proc.wait.return_value = 0
+        cmd = shell.Command(Namespace(show=False, log=False, kill=False, restart=False, message=None, daemon=False, log_rules=None))
+        with (
+            mock.patch("helysium.utils.deps.shutil.which", return_value="/usr/bin/qs"),
+            mock.patch("helysium.subcommands.shell.subprocess.Popen", return_value=fake_proc) as popen_mock,
+            contextlib.redirect_stdout(stdout),
+        ):
+            cmd.run()
+        popen_mock.assert_called_once_with(
+            ["qs", "-c", "helysium", "-n"],
+            stdout=shell.subprocess.PIPE,
+            universal_newlines=True,
+        )
+        fake_proc.wait.assert_called_once_with()
+        self.assertEqual(stdout.getvalue(), "shell started\n")
+
+    def test_shell_foreground_nonzero_exit_propagates_failure(self) -> None:
+        stderr = io.StringIO()
+        fake_proc = mock.MagicMock()
+        fake_proc.stdout = io.StringIO("")
+        fake_proc.wait.return_value = 2
+        cmd = shell.Command(Namespace(show=False, log=False, kill=False, restart=False, message=None, daemon=False, log_rules=None))
+        with (
+            mock.patch("helysium.utils.deps.shutil.which", return_value="/usr/bin/qs"),
+            mock.patch("helysium.subcommands.shell.subprocess.Popen", return_value=fake_proc),
+            contextlib.redirect_stderr(stderr),
+        ):
+            with self.assertRaises(SystemExit) as ctx:
+                cmd.run()
+        self.assertEqual(ctx.exception.code, 1)
+        self.assertIn("exited with code 2", stderr.getvalue())
+
+    def test_shell_foreground_oserror_exits_cleanly(self) -> None:
+        stderr = io.StringIO()
+        cmd = shell.Command(Namespace(show=False, log=False, kill=False, restart=False, message=None, daemon=False, log_rules=None))
+        with (
+            mock.patch("helysium.utils.deps.shutil.which", return_value="/usr/bin/qs"),
+            mock.patch("helysium.subcommands.shell.subprocess.Popen", side_effect=OSError("spawn failed")),
+            contextlib.redirect_stderr(stderr),
+        ):
+            with self.assertRaises(SystemExit) as ctx:
+                cmd.run()
+        self.assertEqual(ctx.exception.code, 1)
+        self.assertIn("spawn failed", stderr.getvalue())
+        self.assertNotIn("Traceback", stderr.getvalue())
+
     def test_notify_missing_notify_send_warns_and_returns_empty(self) -> None:
         stderr = io.StringIO()
         with (

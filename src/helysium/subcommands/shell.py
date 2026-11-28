@@ -52,15 +52,26 @@ class Command:
             args.extend(["--log-rules", self.args.log_rules])
         if self.args.daemon:
             args.append("-d")
-            subprocess.run(args)
+            try:
+                proc = subprocess.run(args, check=False)
+            except OSError as exc:
+                fatal(f"failed to start HelysIum shell: {exc}")
+            if proc.returncode != 0:
+                fatal(f"failed to start HelysIum shell (exit code {proc.returncode})")
         else:
-            shell = subprocess.Popen(args, stdout=subprocess.PIPE, universal_newlines=True)
+            try:
+                shell = subprocess.Popen(args, stdout=subprocess.PIPE, universal_newlines=True)
+            except OSError as exc:
+                fatal(f"failed to start HelysIum shell: {exc}")
 
             # Ensure stdout is not None for the type checker
             if shell.stdout:
                 for line in shell.stdout:
                     if self.filter_log(line):
                         print(line, end="")
+            rc = shell.wait()
+            if rc != 0:
+                fatal(f"HelysIum shell exited with code {rc}")
 
     def list_instances(self) -> list[dict]:
         require_binary("qs", purpose="list HelysIum shell instances")
