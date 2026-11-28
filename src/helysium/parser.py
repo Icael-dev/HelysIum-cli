@@ -85,12 +85,21 @@ def parse_args() -> tuple[argparse.ArgumentParser, argparse.Namespace]:
     )
 
     # Create parser for record opts
-    record_parser = command_parser.add_parser("record", help="start a screen recording")
+    record_parser = command_parser.add_parser("record", help="manage screen recording")
     record_parser.set_defaults(cls=record.Command)
+    record_parser.add_argument(
+        "action",
+        nargs="?",
+        choices=["start", "stop", "pause", "resume", "status"],
+        default=None,
+        help="explicit recorder action (omit for legacy toggle)",
+    )
     record_parser.add_argument("-r", "--region", nargs="?", const="slurp", help="record a region")
     record_parser.add_argument("-s", "--sound", action="store_true", help="record audio")
     record_parser.add_argument("-p", "--pause", action="store_true", help="pause/resume the recording")
     record_parser.add_argument("-c", "--clipboard", action="store_true", help="copy recording path to clipboard")
+    record_parser.add_argument("--json", action="store_true", help="output machine-readable JSON status")
+    record_parser.add_argument("--clear-error", action="store_true", help="clear persisted recorder error on status")
 
     # Create parser for clipboard opts
     clipboard_parser = command_parser.add_parser("clipboard", help="open clipboard history")

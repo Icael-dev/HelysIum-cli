@@ -43,8 +43,12 @@ screenshots_dir: Path = Path(os.getenv("HELYSIUM_SCREENSHOTS_DIR") or str(pictur
 screenshots_cache_dir: Path = c_cache_dir / "screenshots"
 
 recordings_dir: Path = Path(os.getenv("HELYSIUM_RECORDINGS_DIR") or str(videos_dir / "Recordings"))
-recording_path: Path = c_state_dir / "record/recording.mp4"
-recording_notif_path: Path = c_state_dir / "record/notifid.txt"
+recording_state_dir: Path = c_state_dir / "record"
+recording_path: Path = recording_state_dir / "recording.mp4"
+recording_notif_path: Path = recording_state_dir / "notifid.txt"
+recording_session_path: Path = recording_state_dir / "session.json"
+recording_lock_path: Path = recording_state_dir / "record.lock"
+recording_last_error_path: Path = recording_state_dir / "last_error.json"
 
 
 def compute_hash(path: Path | str) -> str:

@@ -221,7 +221,10 @@ _helysium() {
                         '(-r --region)'{-r,--region}'[Capture region]' \
                         '(-s --sound)'{-s,--sound}'[Capture sound]' \
                         '(-p --pause)'{-p,--pause}'[Pause or resume the recording]' \
-                        '(-c --clipboard)'{-c,--clipboard}'[Copy recording path to clipboard]'
+                        '(-c --clipboard)'{-c,--clipboard}'[Copy recording path to clipboard]' \
+                        '--json[Output machine-readable JSON status]' \
+                        '--clear-error[Clear persisted recorder error on status]' \
+                        '1:action:(start stop pause resume status)'
                     ;;
                 clipboard)
                     _arguments \

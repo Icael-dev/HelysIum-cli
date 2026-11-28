@@ -1,5 +1,6 @@
 import io
 import sys
+import tempfile
 import unittest
 from argparse import Namespace
 from contextlib import redirect_stderr
@@ -48,12 +49,18 @@ class TestCLI23StabilityFixes(unittest.TestCase):
 
     def test_record_region_rejects_trailing_garbage(self):
         cmd = record.Command(Namespace(region="100x100+0+0;evil", sound=False, pause=False, clipboard=False))
-        with (
-            mock.patch("helysium.subcommands.record.require_binary", return_value="/usr/bin/gpu-screen-recorder"),
-            mock.patch("helysium.subcommands.record.hypr.message", return_value=[]),
-        ):
-            with self.assertRaises(ValueError) as ctx:
-                cmd.start()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            with (
+                mock.patch("helysium.subcommands.record.recording_state_dir", tmp_path),
+                mock.patch("helysium.subcommands.record.recording_session_path", tmp_path / "session.json"),
+                mock.patch("helysium.subcommands.record.recording_lock_path", tmp_path / "record.lock"),
+                mock.patch("helysium.subcommands.record.recording_last_error_path", tmp_path / "last_error.json"),
+                mock.patch("helysium.subcommands.record.require_binary", return_value="/usr/bin/gpu-screen-recorder"),
+                mock.patch("helysium.subcommands.record.hypr.message", return_value=[]),
+            ):
+                with self.assertRaises(ValueError) as ctx:
+                    cmd.start()
         self.assertIn("Invalid region", str(ctx.exception))
 
     def test_emoji_fetch_handles_network_error_cleanly(self):

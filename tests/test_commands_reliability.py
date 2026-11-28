@@ -309,21 +309,36 @@ class TestHyprAndCaptureReliability(unittest.TestCase):
         self.assertEqual(ctx.exception.code, 1)
         self.assertIn("grim", stderr.getvalue())
 
-    def test_record_missing_pidof_exits_cleanly(self) -> None:
+    @contextlib.contextmanager
+    def _isolated_record_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            with (
+                mock.patch("helysium.subcommands.record.recording_state_dir", tmp_path),
+                mock.patch("helysium.subcommands.record.recording_session_path", tmp_path / "session.json"),
+                mock.patch("helysium.subcommands.record.recording_lock_path", tmp_path / "record.lock"),
+                mock.patch("helysium.subcommands.record.recording_last_error_path", tmp_path / "last_error.json"),
+            ):
+                yield tmp_path
+
+    def test_record_missing_recorder_binary_exits_cleanly(self) -> None:
         stderr = io.StringIO()
         cmd = record.Command(Namespace(pause=False, region=None, sound=False, clipboard=False))
         with (
+            self._isolated_record_state(),
+            mock.patch("helysium.subcommands.record.shutil.which", return_value=None),
             mock.patch("helysium.utils.deps.shutil.which", return_value=None),
             contextlib.redirect_stderr(stderr),
         ):
             with self.assertRaises(SystemExit) as ctx:
                 cmd.run()
         self.assertEqual(ctx.exception.code, 1)
-        self.assertIn("pidof", stderr.getvalue())
+        self.assertIn("gpu-screen-recorder", stderr.getvalue())
 
     def test_record_slurp_cancel_returns_cleanly(self) -> None:
         cmd = record.Command(Namespace(pause=False, region="slurp", sound=False, clipboard=False))
         with (
+            self._isolated_record_state(),
             mock.patch("helysium.utils.deps.shutil.which", return_value="/usr/bin/fake"),
             mock.patch("helysium.subcommands.record.hypr.message", return_value=[]),
             mock.patch("helysium.subcommands.record.subprocess.run", return_value=_completed(1, "", "")),
@@ -336,6 +351,7 @@ class TestHyprAndCaptureReliability(unittest.TestCase):
         stderr = io.StringIO()
         cmd = record.Command(Namespace(pause=False, region="slurp", sound=False, clipboard=False))
         with (
+            self._isolated_record_state(),
             mock.patch("helysium.utils.deps.shutil.which", return_value="/usr/bin/fake"),
             mock.patch("helysium.subcommands.record.hypr.message", return_value=[]),
             mock.patch("helysium.subcommands.record.subprocess.run", return_value=_completed(2, "", "compositor error")),
@@ -350,6 +366,7 @@ class TestHyprAndCaptureReliability(unittest.TestCase):
         stderr = io.StringIO()
         cmd = record.Command(Namespace(pause=False, region=None, sound=False, clipboard=False))
         with (
+            self._isolated_record_state(),
             mock.patch("helysium.utils.deps.shutil.which", return_value="/usr/bin/fake"),
             mock.patch("helysium.subcommands.record.hypr.message", return_value=[{"name": "DP-1", "focused": False}]),
             contextlib.redirect_stderr(stderr),
@@ -363,6 +380,7 @@ class TestHyprAndCaptureReliability(unittest.TestCase):
         stderr = io.StringIO()
         cmd = record.Command(Namespace(pause=False, region=None, sound=False, clipboard=False))
         with (
+            self._isolated_record_state(),
             mock.patch("helysium.utils.deps.shutil.which", return_value="/usr/bin/fake"),
             mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": "", "HYPRLAND_INSTANCE_SIGNATURE": ""}),
             contextlib.redirect_stderr(stderr),
