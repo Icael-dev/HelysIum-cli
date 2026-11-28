@@ -13,9 +13,19 @@ arch=('any')
 url='https://github.com/Icael-dev/HelysIum-cli'
 license=('GPL-3.0-only')
 depends=(
+    'cliphist'
+    'ffmpeg'
+    'fuzzel'
+    'gpu-screen-recorder'
+    'grim'
+    'libnotify'
     'python>=3.13'
-    'python-pillow'
     'python-materialyoucolor'
+    'python-pillow'
+    'slurp'
+    'swappy'
+    'wl-clipboard'
+    'xdg-utils'
 )
 makedepends=(
     'git'
@@ -29,19 +39,9 @@ optdepends=(
     'quickshell-git: Quickshell runtime used for IPC commands'
     'paru: default AUR helper for dotfiles package installation'
     'yay: alternative AUR helper for dotfiles package installation'
-    'wl-clipboard: clipboard integration'
-    'cliphist: clipboard history integration'
-    'grim: screenshot capture'
-    'slurp: region selection'
-    'swappy: screenshot annotation'
-    'fuzzel: picker menus'
-    'libnotify: desktop notifications'
-    'gpu-screen-recorder: screen recording'
-    'ffmpeg: media processing for wallpapers and recordings'
-    'dart-sass: SCSS compilation for theme generation'
-    'dconf: GTK/GNOME settings integration'
-    'xdg-utils: XDG open helpers'
-    'psmisc: killall support'
+    'dart-sass: SCSS compilation for optional Discord theme generation'
+    'dconf: optional GTK/GNOME settings integration'
+    'psmisc: live theme reload for optional terminal tools (btop, htop, cava)'
 )
 provides=('helysium-cli')
 conflicts=('helysium-cli-git')

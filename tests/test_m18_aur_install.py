@@ -98,10 +98,24 @@ class TestPkgbuildAurReadiness(unittest.TestCase):
         depends_match = re.search(r"depends=\((.*?)\)", pkgbuild, re.DOTALL)
         self.assertIsNotNone(depends_match)
         depends_block = depends_match.group(1)
-        self.assertIn("'python-pillow'", depends_block)
-        self.assertIn("'python-materialyoucolor'", depends_block)
+        for required_dep in (
+            "'python-pillow'",
+            "'python-materialyoucolor'",
+            "'gpu-screen-recorder'",
+            "'slurp'",
+            "'grim'",
+            "'swappy'",
+            "'wl-clipboard'",
+            "'cliphist'",
+            "'fuzzel'",
+            "'libnotify'",
+            "'ffmpeg'",
+            "'xdg-utils'",
+        ):
+            self.assertIn(required_dep, depends_block)
         self.assertNotIn("'yay'", depends_block)
         self.assertNotIn("'paru'", depends_block)
+        self.assertNotIn("'helysium-shell'", depends_block)
         self.assertIn("completions/_helysium", pkgbuild)
         self.assertIn("LICENSE", pkgbuild)
         self.assertIn("NOTICE", pkgbuild)
