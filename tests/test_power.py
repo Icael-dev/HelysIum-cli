@@ -19,8 +19,8 @@ from helysium.subcommands import power  # noqa: E402
 
 
 class TestPowerParser(unittest.TestCase):
-    def test_all_four_power_subcommands_parse_correctly(self) -> None:
-        for action in ("suspend", "hibernate", "shutdown", "reboot"):
+    def test_all_power_subcommands_parse_correctly(self) -> None:
+        for action in ("suspend", "hibernate", "suspend-then-hibernate", "shutdown", "reboot"):
             with mock.patch.object(sys, "argv", ["helysium", "power", action]):
                 _, args = parse_args()
             self.assertIs(args.cls, power.Command)
@@ -68,7 +68,7 @@ class TestPowerCommandExecution(unittest.TestCase):
         self.assertEqual(err, "")
 
     def test_sensitive_actions_require_confirmation_and_cancel_safely(self) -> None:
-        for action in ("hibernate", "shutdown", "reboot"):
+        for action in ("hibernate", "suspend-then-hibernate", "shutdown", "reboot"):
             with (
                 mock.patch.object(power.sys, "platform", "linux"),
                 mock.patch.object(power, "require_binary", return_value="/usr/bin/systemctl"),
@@ -85,6 +85,7 @@ class TestPowerCommandExecution(unittest.TestCase):
     def test_sensitive_actions_execute_when_confirmed_or_with_yes_flag(self) -> None:
         expected_verbs = {
             "hibernate": "hibernate",
+            "suspend-then-hibernate": "suspend-then-hibernate",
             "shutdown": "poweroff",
             "reboot": "reboot",
         }
@@ -236,10 +237,10 @@ class TestPowerCommandExecution(unittest.TestCase):
         self.assertEqual(ctx_gen.exception.code, 1)
         self.assertIn("exit code 2", err_gen.getvalue().lower())
 
-    def test_cli_version_bumped_to_0_1_3(self) -> None:
-        self.assertEqual(_version.__version__, "0.1.3")
+    def test_cli_version_bumped_to_0_1_4(self) -> None:
+        self.assertEqual(_version.__version__, "0.1.4")
         pkgbuild = (REPO_ROOT / "packaging" / "arch" / "PKGBUILD").read_text(encoding="utf-8")
-        self.assertRegex(pkgbuild, re.compile(r"^pkgver=0\.1\.3$", re.M))
+        self.assertRegex(pkgbuild, re.compile(r"^pkgver=0\.1\.4$", re.M))
         self.assertRegex(pkgbuild, re.compile(r"^pkgrel=1$", re.M))
 
 

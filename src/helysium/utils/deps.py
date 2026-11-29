@@ -14,6 +14,7 @@ PACKAGE_HINTS: dict[str, str] = {
     "gpu-screen-recorder": "gpu-screen-recorder",
     "grim": "grim",
     "killall": "psmisc",
+    "loginctl": "systemd",
     "notify-send": "libnotify",
     "pidof": "procps-ng",
     "pkill": "procps-ng",

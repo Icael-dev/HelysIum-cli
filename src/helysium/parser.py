@@ -11,6 +11,7 @@ from helysium.subcommands import (
     resizer,
     scheme,
     screenshot,
+    session,
     shell,
     toggle,
     uninstall,
@@ -251,6 +252,7 @@ def parse_args() -> tuple[argparse.ArgumentParser, argparse.Namespace]:
     for action_name, action_help in (
         ("suspend", "suspend the system to RAM"),
         ("hibernate", "hibernate the system to disk"),
+        ("suspend-then-hibernate", "suspend the system to RAM, then hibernate to disk"),
         ("shutdown", "power off the system"),
         ("reboot", "reboot the system"),
     ):
@@ -262,6 +264,26 @@ def parse_args() -> tuple[argparse.ArgumentParser, argparse.Namespace]:
             action="store_true",
             help=f"confirm {action_name} without prompting",
         )
+
+    # Create parser for session opts
+    session_parser = command_parser.add_parser("session", help="manage the current user session")
+    session_command_parser = session_parser.add_subparsers(
+        title="subcommands",
+        dest="session_action",
+        metavar="ACTION",
+        help="the session action to perform",
+    )
+    lock_parser = session_command_parser.add_parser("lock", help="lock the current graphical session")
+    lock_parser.set_defaults(cls=session.Command, session_action="lock")
+
+    logout_parser = session_command_parser.add_parser("logout", help="terminate the current user session")
+    logout_parser.set_defaults(cls=session.Command, session_action="logout")
+    logout_parser.add_argument(
+        "-y",
+        "--yes",
+        action="store_true",
+        help="confirm logout without prompting",
+    )
 
     return parser, parser.parse_args()
 
