@@ -6,6 +6,7 @@ from helysium.subcommands import (
     doctor,
     emoji,
     install,
+    power,
     record,
     resizer,
     scheme,
@@ -238,6 +239,29 @@ def parse_args() -> tuple[argparse.ArgumentParser, argparse.Namespace]:
         help="diagnose the HelysIum environment, dependencies, and configuration",
     )
     doctor_parser.set_defaults(cls=doctor.Command)
+
+    # Create parser for power opts
+    power_parser = command_parser.add_parser("power", help="manage system power state")
+    power_command_parser = power_parser.add_subparsers(
+        title="subcommands",
+        dest="power_action",
+        metavar="ACTION",
+        help="the power action to perform",
+    )
+    for action_name, action_help in (
+        ("suspend", "suspend the system to RAM"),
+        ("hibernate", "hibernate the system to disk"),
+        ("shutdown", "power off the system"),
+        ("reboot", "reboot the system"),
+    ):
+        action_parser = power_command_parser.add_parser(action_name, help=action_help)
+        action_parser.set_defaults(cls=power.Command, power_action=action_name)
+        action_parser.add_argument(
+            "-y",
+            "--yes",
+            action="store_true",
+            help=f"confirm {action_name} without prompting",
+        )
 
     return parser, parser.parse_args()
 

@@ -21,6 +21,7 @@ PACKAGE_HINTS: dict[str, str] = {
     "sass": "dart-sass",
     "slurp": "slurp",
     "swappy": "swappy",
+    "systemctl": "systemd",
     "wl-copy": "wl-clipboard",
 }
 
