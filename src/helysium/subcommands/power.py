@@ -9,7 +9,6 @@ from helysium.utils.io import confirm, fatal, info
 POWER_ACTIONS: dict[str, tuple[str, bool, str]] = {
     "suspend": ("suspend", False, "suspend the system"),
     "hibernate": ("hibernate", True, "hibernate the system"),
-    "suspend-then-hibernate": ("suspend-then-hibernate", True, "suspend then hibernate the system"),
     "shutdown": ("poweroff", True, "shut down the system"),
     "reboot": ("reboot", True, "reboot the system"),
 }
@@ -48,7 +47,7 @@ def _classify_systemctl_error(action: str, verb: str, returncode: int, detail: s
     if any(marker in lower for marker in _POLKIT_MARKERS):
         return f"power '{action}' refused by Polkit/systemd (exit code {returncode}){suffix}"
 
-    if action in ("hibernate", "suspend-then-hibernate") and any(marker in lower for marker in _HIBERNATE_MARKERS):
+    if action == "hibernate" and any(marker in lower for marker in _HIBERNATE_MARKERS):
         return f"hibernation is unavailable or not configured on this system (exit code {returncode}){suffix}"
 
     if any(marker in lower for marker in _SYSTEMD_ENV_MARKERS):

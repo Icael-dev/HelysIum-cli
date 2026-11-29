@@ -252,7 +252,6 @@ def parse_args() -> tuple[argparse.ArgumentParser, argparse.Namespace]:
     for action_name, action_help in (
         ("suspend", "suspend the system to RAM"),
         ("hibernate", "hibernate the system to disk"),
-        ("suspend-then-hibernate", "suspend the system to RAM, then hibernate to disk"),
         ("shutdown", "power off the system"),
         ("reboot", "reboot the system"),
     ):

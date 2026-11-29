@@ -20,12 +20,23 @@ from helysium.subcommands import power  # noqa: E402
 
 class TestPowerParser(unittest.TestCase):
     def test_all_power_subcommands_parse_correctly(self) -> None:
-        for action in ("suspend", "hibernate", "suspend-then-hibernate", "shutdown", "reboot"):
+        for action in ("suspend", "hibernate", "shutdown", "reboot"):
             with mock.patch.object(sys, "argv", ["helysium", "power", action]):
                 _, args = parse_args()
             self.assertIs(args.cls, power.Command)
             self.assertEqual(args.power_action, action)
             self.assertFalse(args.yes)
+
+    def test_suspend_then_hibernate_is_rejected_by_parser(self) -> None:
+        err = io.StringIO()
+        with (
+            mock.patch.object(sys, "argv", ["helysium", "power", "suspend-then-hibernate"]),
+            redirect_stderr(err),
+            self.assertRaises(SystemExit) as ctx,
+        ):
+            parse_args()
+        self.assertEqual(ctx.exception.code, 2)
+        self.assertIn("invalid choice", err.getvalue().lower())
 
     def test_yes_flags_supported(self) -> None:
         for flag in ("-y", "--yes"):
@@ -68,7 +79,7 @@ class TestPowerCommandExecution(unittest.TestCase):
         self.assertEqual(err, "")
 
     def test_sensitive_actions_require_confirmation_and_cancel_safely(self) -> None:
-        for action in ("hibernate", "suspend-then-hibernate", "shutdown", "reboot"):
+        for action in ("hibernate", "shutdown", "reboot"):
             with (
                 mock.patch.object(power.sys, "platform", "linux"),
                 mock.patch.object(power, "require_binary", return_value="/usr/bin/systemctl"),
@@ -85,7 +96,6 @@ class TestPowerCommandExecution(unittest.TestCase):
     def test_sensitive_actions_execute_when_confirmed_or_with_yes_flag(self) -> None:
         expected_verbs = {
             "hibernate": "hibernate",
-            "suspend-then-hibernate": "suspend-then-hibernate",
             "shutdown": "poweroff",
             "reboot": "reboot",
         }
@@ -237,10 +247,10 @@ class TestPowerCommandExecution(unittest.TestCase):
         self.assertEqual(ctx_gen.exception.code, 1)
         self.assertIn("exit code 2", err_gen.getvalue().lower())
 
-    def test_cli_version_bumped_to_0_1_4(self) -> None:
-        self.assertEqual(_version.__version__, "0.1.4")
+    def test_cli_version_bumped_to_0_1_5(self) -> None:
+        self.assertEqual(_version.__version__, "0.1.5")
         pkgbuild = (REPO_ROOT / "packaging" / "arch" / "PKGBUILD").read_text(encoding="utf-8")
-        self.assertRegex(pkgbuild, re.compile(r"^pkgver=0\.1\.4$", re.M))
+        self.assertRegex(pkgbuild, re.compile(r"^pkgver=0\.1\.5$", re.M))
         self.assertRegex(pkgbuild, re.compile(r"^pkgrel=1$", re.M))
 
 
